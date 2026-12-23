@@ -1,6 +1,7 @@
-import { ago, api, failure, h, number, plural, swap, tag } from "./ui.js";
+import { ago, api, failure, h, icon, number, plural, swap, tag } from "./ui.js";
 import { connections } from "./connections.js";
-import { diagram } from "./diagram.js";
+import { diagram, legend, stored } from "./diagram.js";
+import { createDiagram } from "./erd.js";
 import { explorer } from "./explorer.js";
 import { verifyDialog } from "./runs.js";
 import { workspace } from "./workspace.js";
@@ -28,7 +29,6 @@ export const go = (path) => { location.hash = `#/${path}`; };
 
 const main = h("main", { class: "main", id: "main", tabindex: "-1" });
 const nav = h("nav", { class: "nav", "aria-label": "Main" });
-const top = h("header", { class: "top" });
 
 function route() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
@@ -38,13 +38,13 @@ function route() {
 function themeButton() {
   const dark = () => (document.documentElement.dataset.theme ??
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
-  const label = () => (dark() ? "Use light theme" : "Use dark theme");
-  const button = h("button", { class: "btn small quiet", type: "button", onclick() {
+  const content = () => [icon(dark() ? "sun" : "moon"), dark() ? "Use light theme" : "Use dark theme"];
+  const button = h("button", { class: "side-link", type: "button", onclick() {
     const next = dark() ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     localStorage.setItem("sv:theme", next);
-    button.textContent = label();
-  } }, label());
+    button.replaceChildren(...content());
+  } }, content());
   return button;
 }
 
@@ -52,18 +52,14 @@ export function drawShell() {
   const { name } = route();
   const { connection, version } = app.state;
   swap(nav,
-    h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), "SchemaViz"),
+    h("a", { class: "brand", href: "#/" }, h("img", { src: "icon.svg", alt: "" }), "SchemaViz"),
     Object.entries(PAGES).map(([key, page]) =>
-      h("a", { href: `#/${key}`, id: `nav-${key}`, "aria-current": key === name ? "page" : null }, page.title)),
-    h("div", { class: "foot" }, themeButton(), h("span", { class: "muted" }, `Version ${version}`)));
-  swap(top,
-    h("span", { class: `dot ${connection ? "on" : ""}` }),
-    connection
-      ? [h("strong", null, connection.name),
-        h("span", { class: "where muted" }, `${connection.description} · server ${connection.version}`),
-        connection.production_signs.length > 0 && tag("looks like production, read-only", "bad"),
-        h("span", { class: "grow" })]
-      : h("span", { class: "muted" }, "Not connected"));
+      h("a", { class: "side-link", href: `#/${key}`, id: `nav-${key}`, "aria-current": key === name ? "page" : null }, icon(key || "overview"), page.title)),
+    h("div", { class: "foot" },
+      h("a", { class: "status", href: "#/connections" }, h("span", { class: `dot ${connection ? "on" : ""}` }),
+        h("span", null, h("strong", null, connection ? connection.name : "Not connected"),
+          connection && h("small", null, `${connection.dialect} ${connection.version}`))),
+      themeButton(), h("small", null, `Version ${version}`)));
 }
 
 let leave = null;
@@ -102,38 +98,97 @@ export function activityTable(entries) {
       h("td", { class: "num" }, e.kind === "verify" ? "" : e.seed), h("td", { class: "num" }, `${e.seconds} s`))))));
 }
 
+/** One field for a URL or a file, which is all that most people need. */
+function quickConnect() {
+  const output = h("div");
+  const input = h("input", { id: "quick", class: "mono", autocomplete: "off", spellcheck: "false",
+    placeholder: "postgresql://user:password@localhost:5432/shop_dev" });
+  const connect = h("button", { class: "btn primary", type: "submit" }, "Connect");
+  const run = async (path, body) => {
+    connect.disabled = true;
+    swap(output, h("p", { class: "muted", role: "status" }, "Reading the schema…"));
+    try {
+      await api(path, body);
+      app.schema = null;
+      await refresh();
+      go("diagram");
+    } catch (error) { swap(output, failure(error)); }
+    connect.disabled = false;
+  };
+  return h("form", { class: "quick", onsubmit: (e) => { e.preventDefault(); run("connections/quick", { text: input.value }); } },
+    h("label", { for: "quick" }, "Database URL or SQLite file"),
+    h("div", { class: "joined" }, input, connect),
+    h("p", { class: "muted" }, "Only the structure is read, not your rows. A password stays in memory and is never saved."),
+    output,
+    h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => run("connections/example", {}) }, "Try an example database"),
+      h("a", { class: "btn quiet", href: "#/connections/new" }, "Add a connection step by step")));
+}
+
+function savedConnections(profiles) {
+  const output = h("div");
+  return [h("ul", { class: "cards" }, profiles.map((p) => h("li", null, h("button", { class: "card", type: "button", async onclick() {
+    swap(output, h("p", { class: "muted", role: "status" }, `Connecting to ${p.name}…`));
+    try {
+      await api("connect", { id: p.id });
+      app.schema = null;
+      await refresh();
+      go("diagram");
+    } catch (error) { swap(output, failure(error), h("a", { class: "btn small", href: `#/connections/${p.id}` }, "Edit the connection")); }
+  } }, h("strong", null, p.name), h("small", { class: "mono" }, p.url_env ? `$${p.url_env}` : p.dialect === "sqlite" ? p.database : `${p.host || "localhost"}/${p.database}`))))), output];
+}
+
+/** A framed diagram for pages that are about something else. */
+function diagramCard(schema, options = {}) {
+  const erd = createDiagram(schema.tables, { wheel: false, columns: schema.tables.length > 14 ? "none" : "all", ...options });
+  erd.inset.left = 24;
+  erd.inset.right = 24;
+  requestAnimationFrame(erd.fit);
+  return { erd, element: h("div", { class: "stage framed" }, erd.element, legend(schema.tables)) };
+}
+
+async function welcome(root) {
+  const { profiles, activity } = app.state;
+  app.example ??= await api("example");
+  const { erd, element } = diagramCard(app.example, { selected: "orders" });
+  swap(root, h("div", { class: "welcome" },
+    h("div", { class: "intro stack" },
+      h("h1", null, "See your schema.", h("br"), "Fill it with data that fits."),
+      h("p", { class: "lead" }, "Connect a development database to get its relationship diagram, then generate rows that satisfy every key and constraint."),
+      quickConnect(),
+      profiles.length > 0 && h("section", { class: "stack tight" }, h("h2", null, "Saved connections"), savedConnections(profiles)),
+      activity.length > 0 && h("p", null, h("a", { href: "#/runs" }, "Recent runs"))),
+    h("figure", null, element, h("figcaption", { class: "muted" }, "The example database. Select a table to follow its relationships."))));
+  return erd.destroy;
+}
+
 function overview(root) {
-  const { connection, activity, profiles } = app.state;
-  if (!connection) {
-    swap(root, h("div", { class: "page stack" },
-      h("div", { class: "stack" }, h("h1", null, "Test data that fits your schema"),
-        h("p", { class: "muted" }, "Connect a development database. SchemaViz reads its tables and constraints, then generates rows that satisfy them."),
-        h("div", { class: "row" }, h("a", { class: "btn primary", href: "#/connections/new" }, "Add a connection"))),
-      profiles.length > 0 && [h("h2", null, "Saved connections"),
-        h("ul", { class: "box" }, profiles.map((p) => h("li", null,
-          h("a", { class: "item btn quiet", href: `#/connections/${p.id}` }, h("span", null, p.name),
-            h("small", null, p.url_env ? `from ${p.url_env}` : p.dialect)))))],
-      activity.length > 0 && [h("h2", null, "Recent runs"), activityTable(activity.slice(0, 5))]));
-    return;
-  }
+  const { connection, activity } = app.state;
+  if (!connection) return welcome(root);
   const { counts } = connection;
   const notes = app.schema.tables.flatMap((t) => t.notes.map((n) => [t.name, n]));
-  swap(root, h("div", { class: "page stack" },
-    h("h1", null, connection.database),
-    h("dl", { class: "stats" }, [["Tables", counts.tables], ["Columns", counts.columns],
-      ["Relationships", counts.relationships], ["Constraints", counts.constraints]].map(([label, value]) =>
-      h("div", null, h("dt", null, label), h("dd", null, number(value))))),
-    h("div", { class: "row" },
-      h("a", { class: "btn primary", href: "#/generate" }, "Generate data"),
-      h("a", { class: "btn", href: "#/diagram" }, "Open the diagram"),
-      h("button", { class: "btn", type: "button", onclick: () => verifyDialog(() => draw()) }, "Verify constraints")),
+  const { data } = stored(connection.profile);
+  const card = app.schema.tables.length > 0 && diagramCard(app.schema, { stored: data,
+    onselect: (name) => { if (name) go(`diagram/${encodeURIComponent(name)}`); } });
+  swap(root, h("div", { class: "page wide stack" },
+    h("header", { class: "row spread" },
+      h("div", null, h("h1", null, connection.name), h("p", { class: "muted" }, `${connection.description} · server ${connection.version}`)),
+      h("div", { class: "row" },
+        h("button", { class: "btn", type: "button", onclick: () => verifyDialog(() => draw()) }, "Verify constraints"),
+        h("a", { class: "btn primary", href: "#/generate" }, "Generate data"))),
     connection.production_signs.length > 0 && h("div", { class: "note bad" },
       h("p", null, "This looks like a production database, so SchemaViz will not write to it: ",
         connection.production_signs.join("; "), ".")),
-    notes.length > 0 && h("section", { class: "stack" }, h("h2", null, "Worth knowing"),
+    h("dl", { class: "stats" }, [["Tables", counts.tables], ["Columns", counts.columns],
+      ["Relationships", counts.relationships], ["Constraints", counts.constraints]].map(([label, value]) =>
+      h("div", null, h("dt", null, label), h("dd", null, number(value))))),
+    card ? h("section", { class: "stack tight" }, h("div", { class: "row spread" }, h("h2", null, "Relationships"),
+      h("a", { class: "btn small", href: "#/diagram" }, "Open the diagram")), card.element)
+      : h("p", { class: "note" }, "This schema has no tables. Run your migrations, or choose another schema in the connection."),
+    notes.length > 0 && h("section", { class: "stack tight" }, h("h2", null, "Worth knowing"),
       h("ul", { class: "note warn" }, notes.map(([t, n]) => h("li", null, h("code", null, t), ` ${n}`)))),
-    h("section", { class: "stack" }, h("h2", null, "Recent runs"),
-      activity.length ? activityTable(activity.slice(0, 6)) : h("p", { class: "muted" }, "Nothing yet. Exports, inserts and checks will be listed here."))));
+    h("section", { class: "stack tight" }, h("h2", null, "Recent runs"),
+      activity.length ? activityTable(activity.slice(0, 5)) : h("p", { class: "muted" }, "Nothing yet. Exports, inserts and checks will be listed here."))));
+  return card ? card.erd.destroy : null;
 }
 
 function runs(root) {
@@ -155,6 +210,6 @@ window.addEventListener("hashchange", async () => { await draw(); main.focus({ p
     swap(root, h("div", { class: "empty" }, h("h1", null, "SchemaViz"), failure(error)));
     return;
   }
-  swap(root, h("div", { class: "shell" }, nav, top, main));
+  swap(root, h("div", { class: "shell" }, nav, main));
   await draw();
 })();

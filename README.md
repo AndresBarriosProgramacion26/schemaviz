@@ -51,6 +51,8 @@ export DATABASE_URL=sqlite:///shop_dev.db        # PowerShell: $env:DATABASE_URL
 schemaviz ui
 ```
 
+Paste the address of your database to see its relationship diagram, then generate from there.
+
 **In the terminal**
 
 ```bash
@@ -75,7 +77,7 @@ with SchemaViz.from_env("DATABASE_URL") as app:
 
 Applications in any language can use the JSON, CSV and SQL files, or the rows in the database.
 
-![A generation plan in the terminal](docs/images/plan.svg)
+![The relationship diagram with one table selected](docs/images/gui-diagram.png)
 
 ## Adjust what you need
 

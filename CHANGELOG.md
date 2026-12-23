@@ -23,5 +23,5 @@ First version.
 - Export to JSON, CSV and SQL with a manifest and a validation report.
 - Transactional bulk inserts with a production guard and confirmation by database name.
 - Verification of every constraint in a live database.
-- Command line interface, typed Python SDK, and a local graphical interface with a schema explorer,
-  relationship diagram and generation workspace.
+- Command line interface, typed Python SDK, and a local graphical interface with a relationship
+  diagram that can be saved as an image, a schema explorer and a generation workspace.

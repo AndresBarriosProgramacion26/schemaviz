@@ -72,6 +72,26 @@ function morph(now, next) {
   } else if (now instanceof HTMLSelectElement) now.value = next.value;
 }
 
+const ICONS = {
+  overview: "M4 5h7v6H4zM13 5h7v3h-7zM13 11h7v8h-7zM4 14h7v5H4z",
+  connections: "M5 7c0-3.300 14-3.300 14 0v10c0 3.300-14 3.300-14 0zM5 7c0 3.300 14 3.300 14 0M5 12c0 3.300 14 3.300 14 0",
+  schema: "M4 5h16v14H4zM4 10h16M10 10v9",
+  diagram: "M3 5h7v5H3zM14 14h7v5h-7zM6.500 10v6.500H14",
+  generate: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500 18 18M18 6l-2.500 2.500M8.500 15.500 6 18",
+  runs: "M12 4a8 8 0 1 0 .01 0M12 8v4.500l3 2",
+  search: "M10.500 4.500a6 6 0 1 0 .01 0M15 15l5 5", close: "M6 6l12 12M18 6 6 18", plus: "M12 5v14M5 12h14", minus: "M5 12h14",
+  fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", moon: "M19 14.500A8 8 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z",
+  sun: "M12 8a4 4 0 1 0 .01 0M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400",
+};
+export const icon = (name) => s("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, s("path", { d: ICONS[name] }));
+
+/** Offer a file for download. */
+export function save(name, content, type) {
+  const link = h("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 export const number = (value) => Number(value ?? 0).toLocaleString("en-US");
 export const plural = (n, one, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
 export const tag = (text, kind = "") => h("span", { class: `tag ${kind}` }, text);

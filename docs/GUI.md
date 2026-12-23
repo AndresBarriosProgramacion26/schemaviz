@@ -8,29 +8,46 @@ This opens your browser. The interface uses the same engine, settings and safety
 line, needs no internet access, and stops when you press Ctrl+C in the terminal. Use `--port 8765` for
 a fixed port, and `--no-browser` to only print the address.
 
-## Connections
+## Connect
 
-![Connection form](images/gui-connections.png)
+![The first page, with one field for an address and the example diagram](images/gui-welcome.png)
 
-Enter the details, or name an environment variable that holds the URL. *Test connection* reports the
-server version and suggests schemas. Passwords stay in memory until you stop SchemaViz; they are never
-written to disk.
+Paste a database URL or the path of a SQLite file, and press Enter. The relationship diagram opens
+right away. *Try an example database* creates a small shop database in the settings folder.
 
-## Schema and diagram
+*Add a connection step by step* opens a form instead. It can also read the URL from an environment
+variable, which you need for URLs with extra options. *Test connection* reports the server version and
+suggests schemas. Passwords stay in memory until you stop SchemaViz; they are never written to disk.
+
+## Diagram
+
+![The diagram with one table selected](images/gui-diagram.png)
+
+Parents stand to the left of the tables that reference them, and lines run between tables, never behind
+them. Colors show the role of a table: referenced by others, connected in both directions, junction,
+detail, or standalone.
+
+- **Select a table** to highlight its relationships and see its columns. *Show only related tables* hides
+  everything else, which helps most in a large schema. The links in the panel take you from table to table.
+- **Find a table** by typing part of its name.
+- **Columns shown** switches between all columns, only keys, and only names. Schemas with more than 40
+  tables start with keys, and those with more than 12 get a small map to move around in.
+- **Drag** tables to where you want them. Your browser remembers the positions; *Arrange* restores the
+  automatic layout.
+- **Save as** a PNG or SVG image, or as Mermaid text for a README.
+
+A dashed line is an optional reference. The end at the child shows a crow's foot for "any number" and a
+bar for "at most one", which is known only when a unique key covers the reference.
+
+Keyboard: arrow keys move, `+` and `-` zoom, `0` fits everything, `Tab` goes through the tables, `Enter`
+selects one, and `Escape` clears the selection.
+
+## Schema
 
 ![Schema explorer](images/gui-schema.png)
 
 Search finds tables, columns and types. The filter narrows the list to tables with references, CHECK
 constraints or limitations.
-
-![Relationship diagram](images/gui-diagram.png)
-
-Select a table to follow its relationships, drag tables to arrange them, and double-click to open one.
-A dashed line is an optional reference. The end at the child shows a crow's foot for "any number" and a
-bar for "at most one", which is known only when a unique key covers the reference.
-
-Keyboard: arrow keys move, `+` and `-` zoom, `0` fits everything, `Tab` goes through the tables, and
-`Escape` clears the selection.
 
 ## Generate
 
