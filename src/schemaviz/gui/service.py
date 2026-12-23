@@ -265,7 +265,7 @@ class Service:
             if url.query:
                 raise ConfigError(
                     "This URL has extra options, which cannot be saved.",
-                    suggestion="Put it in a variable, and add a connection that reads the variable.",
+                    suggestion="Put it in a variable and add a connection that reads the variable.",
                 )
             details = {
                 "dialect": url.get_backend_name(),
