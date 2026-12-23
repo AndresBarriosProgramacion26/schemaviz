@@ -42,4 +42,5 @@ SchemaViz reports what it cannot do in `inspect` and `plan`. This page is the fu
 
 - Keys of referenced tables, and values of unique columns, are kept in memory; whole rows are not.
   See [performance](performance.md).
-- `verify` reports violations and row counts. It does not judge value distributions.
+- `verify` reports violations and row counts. The [distribution of values](distribution.md) is described for
+  generated data only, column by column; relationships between columns are not measured.

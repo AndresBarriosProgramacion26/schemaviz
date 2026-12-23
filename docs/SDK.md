@@ -23,6 +23,7 @@ The package is typed. Close the object, or use `with`.
 | `schema` | the schema, read once |
 | `plan()` | the `Plan`: `order`, `tables`, `issues`, `errors`, `total_rows` |
 | `preview(rows=5)` | the first rows of each table |
+| `distribution(top=10)` | how the values of each column are [distributed](distribution.md); nothing is written |
 | `generate(tables=..., seed=..., locale=...)` | a `Dataset` |
 | `generate(out, format="json", ...)` | writes files at once and returns a `Report` |
 | `apply(confirm=...)` | inserts everything in the configuration |
@@ -39,6 +40,7 @@ A dataset is a description, not a list in memory. Each call generates the same r
 | --- | --- |
 | `preview(rows=5)` | the first rows of each table |
 | `rows(table)` | an iterator over one table |
+| `distribution(top=10)` | how the values of each column are distributed |
 | `batches()` | an iterator over everything, parents first |
 | `to_dict()` | all rows in memory, for small fixtures |
 | `export(format, directory, overwrite=False)` | validated `json`, `csv` or `sql` files |

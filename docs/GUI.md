@@ -61,6 +61,7 @@ constraints or limitations.
 2. Select a table and change how its columns are filled. *Because of* explains each choice.
 3. Watch the preview of that table. It shows the first rows of the real dataset. *Plan* lists problems
    and fixes. Drag the border above the preview to give it more or less room.
+   *Distribution* shows [how the values are spread](distribution.md), column by column.
 4. *Export files*, or *Insert into database*, which asks you to type the name of the database.
 
 The menu next to the seed holds the locale, the range of dates and the batch size.

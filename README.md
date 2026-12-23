@@ -59,6 +59,7 @@ Paste the address of your database to see its relationship diagram, then generat
 schemaviz inspect                          # tables, keys and relationships
 schemaviz plan                             # what would be generated, and in which order
 schemaviz preview                          # sample rows, nothing is written
+schemaviz distribution                     # how the values are spread (from version 0.3)
 schemaviz generate --format csv            # files in ./schemaviz-data
 schemaviz apply --confirm shop_dev.db      # insert, in one transaction
 schemaviz verify                           # check every constraint in the database
