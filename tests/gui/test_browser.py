@@ -23,7 +23,7 @@ def page(gui, browser):
 
 
 def open_database(page, name: str = "dev.db") -> None:
-    page.get_by_role("link", name="Add a connection").click()
+    page.get_by_role("link", name="Add a connection step by step").click()
     page.get_by_label("Database type").select_option("sqlite")
     page.get_by_label("File").fill(name)
     page.get_by_role("button", name="Save and connect").click()
@@ -118,6 +118,8 @@ def test_schema_and_diagram(page, shop) -> None:
     assert page.locator(".side .item").count() == 1
     page.get_by_role("link", name="Show in diagram").click()
     page.locator(".node.on").wait_for()
+    panel = page.get_by_role("complementary", name="Selected table")
+    assert panel.get_by_text("shipped_at").count() == 1
     assert page.locator(".node").count() == 8
     assert page.locator(".edge").count() == 9
     assert page.locator(".edge.on").count() == 4
@@ -133,6 +135,96 @@ def test_schema_and_diagram(page, shop) -> None:
     page.mouse.up()
     moved = page.locator(".node.on").bounding_box()
     assert abs(moved["x"] - box["x"] - 100) < 3
+
+
+def test_paste_an_address_and_see_the_diagram(page, shop, tmp_path) -> None:
+    address = page.get_by_label("Database URL or SQLite file")
+    address.fill("missing.db")
+    page.get_by_role("button", name="Connect", exact=True).click()
+    page.get_by_text("SQLite file not found").wait_for()
+    address.fill(str(tmp_path / "dev.db"))
+    address.press("Enter")
+    page.get_by_role("button", name="Fit everything").wait_for()
+    assert page.locator(".node").count() == 8
+
+    page.locator('[data-name="orders"]').click()
+    page.get_by_label("Show only related tables").check()
+    assert page.locator(".node").count() == 5
+    panel = page.get_by_role("complementary", name="Selected table")
+    # The panel must not cover any of the tables it is about.
+    edge = panel.bounding_box()["x"]
+    boxes = [node.bounding_box() for node in page.locator(".node").all()]
+    assert all(b["x"] + b["width"] <= edge for b in boxes)
+    panel.get_by_role("button", name="payments").click()
+    assert page.locator(".node.on").get_attribute("data-name") == "payments"
+    assert page.locator(".node").count() == 2
+    panel.get_by_role("button", name="Close the details").click()
+    assert page.locator(".node").count() == 8
+
+
+def test_example_database(page) -> None:
+    page.get_by_role("button", name="Try an example database").click()
+    page.get_by_role("button", name="Fit everything").wait_for()
+    assert page.get_by_text("Example shop").is_visible()
+
+
+@pytest.mark.parametrize(
+    ("kind", "start"), [("png", b"\x89PNG"), ("svg", b"<svg"), ("mermaid", b"erDiagram")]
+)
+def test_saving_the_diagram(page, shop, kind: str, start: bytes) -> None:
+    open_database(page)
+    with page.expect_download() as download:
+        page.get_by_label("Save the diagram").select_option(kind)
+    with open(download.value.path(), "rb") as file:
+        content = file.read()
+    assert content.startswith(start)
+    assert b"var(--" not in content
+
+
+LAYOUT_CHECK = """async () => {
+  const { arrange, height, WIDTH, edgeKey } = await import('/layout.js');
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const found = [];
+  for (let round = 0; round < 60; round++) {
+    const size = 4 + Math.floor(random() * 40);
+    const tables = Array.from({ length: size }, (_, i) =>
+      ({ name: `t${i}`, columns: [{ name: 'id' }], foreign_keys: [] }));
+    for (let i = 0; i < size * 1.3; i++) {
+      const a = tables[Math.floor(random() * size)], b = Math.floor(random() * size);
+      a.columns.push({ name: `c${i}` });
+      a.foreign_keys.push({ columns: [`c${i}`], table: `t${b}`, ref_columns: ['id'] });
+    }
+    const { positions, bends } = arrange(tables, (t) => t.columns);
+    const boxes = tables.map((t) => ({ name: t.name, ...positions.get(t.name), h: height(t.columns) }));
+    for (const a of boxes) for (const b of boxes) {
+      if (a.name < b.name && a.x < b.x + WIDTH && b.x < a.x + WIDTH && a.y < b.y + b.h && b.y < a.y + a.h)
+        found.push(`${a.name} overlaps ${b.name}`);
+    }
+    for (const t of tables) for (const fk of t.foreign_keys) {
+      const bend = bends.get(edgeKey(t, fk));
+      if (!bend) continue;
+      const { lanes, slots } = bend, name = `${t.name} to ${fk.table}`;
+      // Horizontal parts pass a column in the slot reserved for them.
+      slots.forEach((y, i) => { for (const b of boxes) {
+        if (b.x < lanes[i + 1] && b.x + WIDTH > lanes[i] && y > b.y && y < b.y + b.h) found.push(`${name} behind ${b.name}`);
+      } });
+      // Vertical parts stay between the columns.
+      const ends = [positions.get(t.name), positions.get(fk.table)];
+      const linked = new Set(tables.flatMap((o) => o.foreign_keys.filter((f) => f.table !== o.name).flatMap((f) => [o.name, f.table])));
+      for (const x of lanes) for (const b of boxes) {
+        if (linked.has(b.name) && x > b.x && x < b.x + WIDTH) found.push(`${name} through ${b.name}`);
+      }
+      if (ends.some((p) => !Number.isFinite(p.x + p.y))) found.push(`${name} has no position`);
+    }
+  }
+  return found.slice(0, 10);
+}"""
+
+
+def test_lines_never_run_behind_tables(page) -> None:
+    """Checks the layout with random schemas, including cycles."""
+    assert page.evaluate(LAYOUT_CHECK) == []
 
 
 def test_names_from_the_database_are_not_markup(page, make_db) -> None:
@@ -168,7 +260,7 @@ def test_text_contrast(page, theme: str) -> None:
           };
           const pairs = [["--ink","--bg"],["--muted","--bg"],["--muted","--surface"],["--muted","--sunken"],
             ["--accent","--bg"],["--accent","--accent-soft"],["--accent-ink","--accent"],["--key","--key-soft"],
-            ["--link","--link-soft"],["--bad","--bad-soft"],["--warn","--warn-soft"]];
+            ["--link","--link-soft"],["--nav-ink","--nav"],["--nav-muted","--nav"],["--nav-ink","--nav-on"],["--bad","--bad-soft"],["--warn","--warn-soft"]];
           return pairs.map(([a, b]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
             return [a, b, (x + 0.05) / (y + 0.05)]; });
         }"""

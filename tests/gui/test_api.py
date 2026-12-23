@@ -6,6 +6,8 @@ import http.client
 import json
 import sqlite3
 import time
+from importlib import resources
+from pathlib import Path
 
 import pytest
 
@@ -130,6 +132,30 @@ def test_connection_profiles(gui, shop, monkeypatch) -> None:
     assert state["connection"] is None
     assert state["profiles"] == []
     assert call(gui, "schema", 422)["message"].startswith("Connect")
+
+
+def test_quick_connect(gui, shop, tmp_path) -> None:
+    path = shop.removeprefix("sqlite:///")
+    for text in (path, f'"{path}"', shop):
+        assert call(gui, "connections/quick", text=text)["connection"]["counts"]["tables"] == 8
+    assert len(call(gui, "state")["profiles"]) == 1, "connecting again must not add an entry"
+    for text in ("", "nope.db", "oracle://u@h/d", "postgresql://u@h/d?sslmode=require"):
+        call(gui, "connections/quick", 422, text=text)
+    error = call(gui, "connections/quick", 422, text=f"postgresql://u:{SECRET}@127.0.0.1:1/x_dev")
+    stored = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "home").iterdir())
+    assert SECRET not in json.dumps(error) + stored
+    assert len(call(gui, "state")["profiles"]) == 1, "an address that fails is not saved"
+    assert call(gui, "mermaid")["text"].startswith("erDiagram")
+
+
+def test_example_database(gui) -> None:
+    packaged = resources.files("schemaviz.gui").joinpath("example.sql").read_text(encoding="utf-8")
+    source = Path(__file__).parents[2] / "examples" / "shop.sql"
+    assert packaged == source.read_text(encoding="utf-8")
+    assert len(call(gui, "example")["tables"]) == 8
+    for _ in range(2):
+        assert call(gui, "connections/example")["connection"]["name"] == "Example shop"
+    assert len(call(gui, "state")["profiles"]) == 1
 
 
 # -- work --------------------------------------------------------------------

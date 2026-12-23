@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
+import contextlib
+import sqlite3
+import tempfile
 import threading
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from .. import __version__
+from ..adapters import open_adapter
 from ..config import Config, parse_config
 from ..core.generators import registry
-from ..core.graph import fk_is_nullable
+from ..core.graph import fk_is_nullable, to_mermaid
 from ..core.model import DatabaseSchema
 from ..core.planner import DISTRIBUTIONS, Plan
 from ..core.validate import Report
@@ -174,6 +179,12 @@ def describe_report(report: Report) -> Body:
     return data
 
 
+def create_example(path: Path) -> None:
+    ddl = (resources.files(__package__) / "example.sql").read_text(encoding="utf-8")
+    with contextlib.closing(sqlite3.connect(path)) as connection:
+        connection.executescript(ddl)
+
+
 class Service:
     """One user, one open connection at a time."""
 
@@ -186,6 +197,7 @@ class Service:
         #: Passwords typed during this session. They exist only in memory.
         self._passwords: dict[str, str] = {}
         self._lock = threading.RLock()
+        self._example: Body | None = None
 
     # -- state ---------------------------------------------------------------
     def state(self, _: Body) -> Body:
@@ -241,6 +253,69 @@ class Service:
                 "schemas": schemas,
                 "production_signs": viz.assess().production_signs,
             }
+
+    def quick_connect(self, body: Body) -> Body:
+        """Connect with one line of text: a URL, or the path of a SQLite file."""
+        text = str(body.get("text") or "").strip().strip("\"'")
+        if not text:
+            raise ConfigError("Enter a database URL or the path of a SQLite file.")
+        details: Body = {"dialect": "sqlite", "database": text}
+        if "://" in text:
+            url = open_adapter(text).url  # checks the form and the type of database
+            if url.query:
+                raise ConfigError(
+                    "This URL has extra options, which cannot be saved.",
+                    suggestion="Put it in a variable and add a connection that reads the variable.",
+                )
+            details = {
+                "dialect": url.get_backend_name(),
+                "host": url.host,
+                "port": url.port,
+                "database": url.database,
+                "username": url.username,
+                "password": url.password,
+            }
+        # Connecting twice should not leave two entries behind.
+        same = ("dialect", "host", "port", "database", "username")
+        wanted = clean_profile(details)
+        for known in self.store.profiles():
+            if not known["url_env"] and all(known[k] == wanted[k] for k in same):
+                details["id"] = known["id"]
+                break
+        # Try it first, so that a mistyped address is not saved.
+        self.test_connection(details)
+        if "id" in details:
+            return self.connect(details)
+        return self.connect({**details, "id": self.save_profile(details)["id"]})
+
+    def example_schema(self, _: Body) -> Body:
+        """The schema of the example database, for the welcome page."""
+        if self._example is None:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                path = Path(folder) / "example.db"
+                create_example(path)
+                with SchemaViz(f"sqlite:///{path.as_posix()}", Config()) as viz:
+                    self._example = describe_schema(viz.schema)
+        return self._example
+
+    def connect_example(self, _: Body) -> Body:
+        """Create the example database in the settings folder, once, and open it."""
+        path = self.store.folder / "example" / "shop_dev.db"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            create_example(path)
+        state = self.quick_connect({"text": str(path)})
+        if state["connection"]["name"] == path.name:
+            profile = self.store.profile(self.profile_id())
+            self.store.save_profile({**profile, "name": "Example shop"})
+            return self.connect({"id": self.profile_id()})
+        return state
+
+    def profile_id(self) -> str:
+        return str((self.profile or {}).get("id"))
+
+    def mermaid(self, _: Body) -> Body:
+        return {"text": to_mermaid(self._open().schema)}
 
     def save_profile(self, body: Body) -> Body:
         profile = self.store.save_profile(body)

@@ -33,7 +33,7 @@ rows, and can be tested with schemas written by hand.
 | `sdk.py`, `dataset.py` | Public Python API |
 | `gui/server.py` | Local HTTP server: token, Host and Origin checks, static files |
 | `gui/service.py`, `gui/store.py` | What the interface can do; saved connections and recent runs |
-| `gui/static/` | The interface: plain JavaScript modules, no build step, no external files |
+| `gui/static/` | The interface: plain JavaScript modules, no build step, no external files. `layout.js` places tables and routes lines, `erd.js` draws them |
 | `safety.py` | Whether a target may be written to |
 
 ## How the difficult parts work

@@ -92,7 +92,7 @@ function form(profile) {
         app.schema = null;
         await refresh();
         drawShell();
-        go("");
+        go("diagram");
       }),
       act("Test connection", "", async () => {
         const result = await api("connections/test", payload());
