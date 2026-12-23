@@ -79,6 +79,24 @@ def test_quick_edits_do_not_undo_each_other(page, shop) -> None:
     assert page.get_by_label("weights").input_value() == "9, 1"
 
 
+def test_a_dialog_shows_the_latest_counts(page, shop) -> None:
+    """Regression: opened right after a change, it showed the counts from before."""
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("table", name="Preview of employees").wait_for()
+    page.evaluate(
+        "() => { const real = fetch; window.fetch = async (...a) => "
+        "{ await new Promise((r) => setTimeout(r, 500)); return real(...a); }; }"
+    )
+    page.get_by_label("Rows for users").fill("40")
+    page.get_by_role("button", name="Insert into database").click()
+    page.get_by_role("button", name="Insert 740 rows").wait_for()
+    page.get_by_role("button", name="Close").click()
+    page.get_by_label("Rows for users").fill("50")
+    page.get_by_role("button", name="Export files").click()
+    page.get_by_role("button", name="Export 750 rows").wait_for()
+
+
 def test_a_refresh_does_not_disturb_the_field_in_use(page, shop) -> None:
     """Regression: a new plan rebuilt the field, so selected text was kept instead of replaced."""
     open_database(page)
