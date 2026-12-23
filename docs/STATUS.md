@@ -4,8 +4,8 @@ Updated 2026-12-23. Read this first when you resume work.
 
 ## State
 
-0.1.0 is prepared for release on `main`. PyPI needs the one-time setup in
-[releasing.md](releasing.md#pypi-setup-once) before the draft release is published.
+[0.1.0](https://github.com/Chrisyesaya/schemaviz/releases/tag/v0.1.0) is released on GitHub. It is not on
+PyPI yet: the upload was refused with `invalid-publisher`, because PyPI does not know this repository.
 
 - Command line, Python SDK and graphical interface work and share one engine.
 - CI covers Python 3.10 to 3.14 on Linux, 3.12 on Windows and macOS, real PostgreSQL 14 and 17,
@@ -16,13 +16,15 @@ Updated 2026-12-23. Read this first when you resume work.
 ## Not verified
 
 - The GitLab CI example has not been run.
-- The upload to PyPI has not run yet.
+- No upload to PyPI has succeeded yet. The release files themselves pass
+  [check_installed.py](../scripts/check_installed.py) in a clean environment.
 - The interface was tested in Chromium and Edge, not in Firefox or Safari.
 - No user outside the project has tried it yet.
 
 ## Waiting for the owner
 
-- Add the pending publisher on PyPI, then publish the draft release.
+- Add the [pending publisher](releasing.md#pypi-setup-once) on PyPI. Then run the failed publish job again,
+  and the *Verify PyPI package* workflow with version 0.1.0.
 
 ## Next steps
 

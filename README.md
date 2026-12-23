@@ -37,11 +37,11 @@ pip install schemaviz                 # SQLite
 pip install "schemaviz[postgres]"     # or: mysql, mssql
 ```
 
-Use your own development database, or create a small one from
-[examples/shop.sql](examples/shop.sql):
+Use your own development database, or create the small [example shop](examples/shop.sql) that comes with
+the package:
 
 ```bash
-python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('shop.sql').read())"
+python -c "import sqlite3, importlib.resources as r; sqlite3.connect('shop_dev.db').executescript((r.files('schemaviz') / 'gui/example.sql').read_text())"
 export DATABASE_URL=sqlite:///shop_dev.db        # PowerShell: $env:DATABASE_URL = "sqlite:///shop_dev.db"
 ```
 

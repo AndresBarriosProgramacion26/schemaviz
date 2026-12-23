@@ -17,7 +17,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
    You can rehearse this without a tag: run the *Release* workflow by hand. It does everything except
    creating the release.
 5. The owner reviews the draft and publishes it. That starts the publish workflow, which uploads the
-   same files to PyPI.
+   same files to PyPI, with signed provenance.
+6. The publish workflow then installs the new version from PyPI on Linux, Windows and macOS, and runs
+   [check_installed.py](../scripts/check_installed.py): every command, the exported files, an insert and
+   the interface. To repeat that check later, run the *Verify PyPI package* workflow by hand.
 
 Nothing reaches PyPI until the owner publishes a draft.
 
@@ -35,4 +38,8 @@ publisher* under *Your account → Publishing*:
 | Workflow name | `publish.yml` |
 | Environment name | `pypi` |
 
-If an upload fails, fix the cause and run the failed job again. A version can be uploaded only once.
+The `pypi` environment on GitHub accepts tags that match `v*.*.*` only, so no branch can upload.
+
+If an upload fails, fix the cause and run the failed job again (`gh run rerun RUN_ID --failed`). Do not
+move the tag or create a second release. `invalid-publisher` means that the values above are missing on
+PyPI or differ. PyPI accepts the files of a version only once.

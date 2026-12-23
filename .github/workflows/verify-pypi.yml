@@ -1,0 +1,50 @@
+# Installs a published version from PyPI on clean machines and uses it like a new user.
+# The publish workflow calls it after an upload. You can also run it by hand at any time.
+name: Verify PyPI package
+
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on PyPI, for example 0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install from PyPI
+        run: |
+          # A new version takes a moment to reach every mirror.
+          for i in $(seq 10); do
+            pip install --no-cache-dir "schemaviz[postgres,mysql,mssql]==$VERSION" && break
+            [ "$i" = 10 ] && exit 1
+            sleep 15
+          done
+          pip check
+          python -c "import psycopg, pymysql, pymssql"
+      - run: python scripts/check_installed.py "$VERSION"

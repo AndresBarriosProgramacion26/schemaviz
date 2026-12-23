@@ -177,6 +177,12 @@ jobs:
           python-version: "3.12"
       - run: uv build
       - run: uvx twine check --strict dist/*
+      - name: Use the built wheel like a new user
+        run: |
+          uv venv /tmp/user
+          uv pip install --python /tmp/user dist/*.whl
+          /tmp/user/bin/python scripts/check_installed.py \
+            "$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/schemaviz/__init__.py)"
       - name: Run the quickstart from the built wheel
         run: |
           uv venv /tmp/clean
