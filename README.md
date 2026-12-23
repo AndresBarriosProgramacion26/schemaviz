@@ -32,6 +32,10 @@ SchemaViz is a test data generator; its diagram exists to help you understand a 
 
 Python 3.10 or newer is required.
 
+> **Not on PyPI yet.** Until the upload is done, install the release from GitHub:
+> `pip install https://github.com/Chrisyesaya/schemaviz/releases/download/v0.1.0/schemaviz-0.1.0-py3-none-any.whl`, or with a driver
+> `pip install "schemaviz[postgres] @ https://github.com/Chrisyesaya/schemaviz/releases/download/v0.1.0/schemaviz-0.1.0-py3-none-any.whl"`.
+
 ```bash
 pip install schemaviz                 # SQLite
 pip install "schemaviz[postgres]"     # or: mysql, mssql

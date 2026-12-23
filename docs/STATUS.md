@@ -24,7 +24,8 @@ PyPI yet: the upload was refused with `invalid-publisher`, because PyPI does not
 ## Waiting for the owner
 
 - Add the [pending publisher](releasing.md#pypi-setup-once) on PyPI. Then run the failed publish job again,
-  and the *Verify PyPI package* workflow with version 0.1.0.
+  and the *Verify PyPI package* workflow with version 0.1.0. After that, remove the "Not on PyPI yet" notes
+  from the README, the quickstart and the installation guide.
 
 ## Next steps
 
