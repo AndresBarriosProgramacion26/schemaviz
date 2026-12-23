@@ -11,7 +11,7 @@ import operator
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -248,6 +248,8 @@ class _Parser:
         word = text.lower()
         if self.peek() == ("symbol", "("):
             return self.call(word)
+        if word == "interval" and self.peek()[0] == "string":
+            return self.primary()
         if word in {"true", "false"} and word not in self.columns:
             return Node("lit", (word == "true",))
         if word == "null":
@@ -297,8 +299,55 @@ def referenced_columns(node: Node) -> set[str]:
 # -- evaluation --------------------------------------------------------------
 
 
+_UNITS = {
+    "week": 604800,
+    "day": 86400,
+    "hour": 3600,
+    "minute": 60,
+    "min": 60,
+    "second": 1,
+    "sec": 1,
+}
+
+
+def parse_interval(value: Any) -> timedelta:
+    """Seconds as a number, or text such as "90 minutes", "1 day 02:30:00" or "PT1H30M"."""
+    if isinstance(value, timedelta):
+        return value
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return timedelta(seconds=float(value))
+    text = str(value).strip().lower()
+    iso = re.fullmatch(r"p(?:(\d+)d)?(?:t(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?)?", text)
+    if iso and any(iso.groups()):
+        days, hours, minutes, seconds = (float(g or 0) for g in iso.groups())
+        return timedelta(days=days, hours=hours, minutes=minutes, seconds=seconds)
+    total, rest = 0.0, text
+    if re.fullmatch(r"\d+(\.\d+)?", text):
+        return timedelta(seconds=float(text))
+    clock = re.search(r"(?:^|\s)(\d+):(\d\d)(?::(\d\d(?:\.\d+)?))?$", text)
+    if clock:
+        total += int(clock[1]) * 3600 + int(clock[2]) * 60 + float(clock[3] or 0)
+        rest = text[: clock.start()]
+    parts = re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]+?)s?(?=[\s,\d]|$)", rest)
+    # Months and years have no fixed length, so they are refused like any other word.
+    if re.sub(r"\d+(?:\.\d+)?\s*[a-z]+[\s,]*", "", rest).strip() or not (parts or clock):
+        raise ValueError(f"{value!r} is not a duration")
+    for amount, unit in parts:
+        if unit not in _UNITS:
+            raise ValueError(
+                f"{value!r} is not a duration in weeks, days, hours, minutes or seconds"
+            )
+        total += float(amount) * _UNITS[unit]
+    return timedelta(seconds=total)
+
+
 def _align(left: Any, right: Any) -> tuple[Any, Any]:
     """Bring two values to comparable types, or raise ``TypeError``."""
+    if isinstance(left, timedelta) != isinstance(right, timedelta):
+        try:
+            return parse_interval(left), parse_interval(right)
+        except ValueError as exc:
+            raise TypeError(str(exc)) from None
     if isinstance(left, str) != isinstance(right, str):
         if isinstance(left, str):
             other, text = _align(right, left)

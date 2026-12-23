@@ -103,7 +103,7 @@ ALTER TABLE public.t ENABLE ROW LEVEL SECURITY;
     assert (found.dialect, found.name, list(found.tables)) == ("postgresql", "public", ["t"])
     table = found.table("t")
     assert table.column("id").auto
-    assert table.column("tags").kind is Kind.UNKNOWN
+    assert table.column("tags").kind is Kind.ARRAY
     assert {c.name for c in table.columns if c.has_default} == {"note", "tags"}
     assert len(table.notes) == 2
 

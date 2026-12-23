@@ -287,7 +287,10 @@ def test_every_builtin_generator_produces_a_value(name: str) -> None:
         "constant": {"value": 1}, "choice": {"values": [1]}, "pattern": {"pattern": "A-##"},
         "from_parent": {"column": "x"}, "faker": {"method": "word"},
     }.get(name, {})  # fmt: skip
-    ctx = context(text("x"))
+    column = text("x")
+    if name == "array":
+        column = Column("x", Kind.ARRAY, item=Column("", Kind.INTEGER))
+    ctx = context(column)
     values = registry.build(name, ctx, params)
     row = RowContext(0, ctx.rng, ctx.pools, ctx.start)
     if name == "from_parent":

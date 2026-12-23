@@ -401,6 +401,24 @@ class _Planner:
                 return 0.0
             return self.config.generation.null_probability
 
+        if column.kind is Kind.ARRAY and in_unique:
+            if not column.nullable:
+                self.add(
+                    "error",
+                    table.name,
+                    "arrays in a unique key are not supported and the column is mandatory.",
+                    column=column.name,
+                    suggestion="Leave the table out, or drop the key in the test database.",
+                )
+            else:
+                self.add(
+                    "warning",
+                    table.name,
+                    "arrays in a unique key are not supported; NULL is used.",
+                    column=column.name,
+                )
+            return finish("omitted", source="unsupported type")
+
         if own and own.generator == "reference":
             self.distribution(table, column, own.params, column.name in fk_columns)
             return finish(

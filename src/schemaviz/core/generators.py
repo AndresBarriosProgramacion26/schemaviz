@@ -15,15 +15,16 @@ import random
 import string
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from functools import cached_property
 from typing import Any, TypeVar, overload
 
 from ..errors import ConfigError
-from .checks import Hints
-from .model import Column, Kind
+from .checks import Hints, parse_interval
+from .infer import infer_item
+from .model import Column, Kind, Table
 from .pools import COUNTRIES, Person, Place, Pools, slugify
 from .rng import derive, stream
 
@@ -42,6 +43,8 @@ class ColumnContext:
     end: datetime
     hints: Hints = field(default_factory=Hints)
     unique: bool = False
+    #: Where a generator finds others that it is composed of.
+    registry: Registry | None = None
 
 
 class RowContext:
@@ -153,6 +156,7 @@ class Registry:
         missing = [p for p in spec.required if p not in params]
         if missing:
             raise ConfigError(f"{where}: generator '{name}' needs {', '.join(missing)}.")
+        ctx.registry = self
         try:
             built = spec.factory(ctx, **params)
         except (TypeError, ValueError, InvalidOperation, AttributeError) as exc:
@@ -348,6 +352,67 @@ def _float(
 
 def _clamp(value: float, low: float, high: float) -> float:
     return min(max(value, low), high)
+
+
+@generator("duration")
+def _duration(ctx: ColumnContext, *, min: Any = None, max: Any = None) -> Values:
+    """A length of time in whole minutes, such as "90 minutes" or a number of seconds."""
+    minute = timedelta(minutes=1)
+    floor, ceiling = ctx.hints.minimum, ctx.hints.maximum
+    low = parse_interval(min if min is not None else floor if floor is not None else 60)
+    if max is not None or ceiling is not None:
+        high = parse_interval(max if max is not None else ceiling)
+    else:
+        high = _largest(timedelta(hours=8), low + timedelta(hours=8))
+    if min is None and floor is not None and not ctx.hints.min_inclusive:
+        low += minute
+    if max is None and ceiling is not None and not ctx.hints.max_inclusive:
+        high -= minute
+    if high < low:
+        raise ValueError(f"the range {low} to {high} is empty")
+    # Whole minutes are easier to read, unless the range is too narrow for them.
+    step = minute if high - low >= minute else timedelta(seconds=1)
+    count = (high - low) // step + 1
+    return Values(lambda _: low + ctx.rng.randrange(count) * step, count, lambda i: low + i * step)
+
+
+@generator("array")
+def _array(
+    ctx: ColumnContext, *, items: Any = None, min_items: int = 1, max_items: int = 3
+) -> RowFunction:
+    """A list. 'items' names the generator of its elements, or holds a rule for them."""
+    element = ctx.column.item
+    if element is None:
+        raise ValueError("the column is not an array")
+    if not 0 <= min_items <= max_items:
+        raise ValueError("'min_items' must not be negative or larger than 'max_items'")
+    if items is None:
+        choice = infer_item(Table(ctx.table, (ctx.column,)), ctx.column, element)
+        name, params = choice.generator, choice.params
+    elif isinstance(items, dict) and "generator" in items:
+        name, params = items["generator"], {k: v for k, v in items.items() if k != "generator"}
+    elif isinstance(items, str):
+        name, params = items, {}
+    else:
+        raise ValueError("'items' must be a generator name, or a rule with 'generator'")
+    named = replace(element, name=ctx.column.name)
+    inner = replace(ctx, column=named, hints=Hints(), unique=False)
+    values = (ctx.registry or registry).build(name, inner, params).fn
+    if name == "uuid":  # that generator gives one value per row
+        values = lambda _: uuid.UUID(int=ctx.rng.getrandbits(128), version=4)  # noqa: E731
+
+    def draw(row: RowContext) -> list[Any]:
+        found: list[Any] = []
+        for _ in range(ctx.rng.randint(min_items, max_items)):
+            for _attempt in range(5):  # elements differ, unless there are too few values
+                value = coerce(values(row), named)
+                if value not in found:
+                    break
+            if value not in found or len(found) < min_items:
+                found.append(value)
+        return found
+
+    return draw
 
 
 @generator("boolean")
@@ -828,6 +893,12 @@ def coerce(value: Any, column: Column) -> Any:
         return moment.date()
     if kind is Kind.TIME and isinstance(value, str):
         return time.fromisoformat(value)
+    if kind is Kind.INTERVAL:
+        return parse_interval(value)
+    if kind is Kind.ARRAY and column.item is not None:
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f"{value!r} is not a list")
+        return [coerce(item, column.item) for item in value]
     if kind is Kind.UUID and isinstance(value, str):
         return uuid.UUID(value)
     return value

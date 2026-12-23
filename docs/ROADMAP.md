@@ -12,7 +12,7 @@ A more readable interface, also on phones, and `schemaviz generators --json`.
 ## Next: 0.3
 
 - ~~Schema files as input, for projects without a running database~~ (done, unreleased)
-- Arrays and intervals
+- ~~Arrays and intervals~~ (done, unreleased)
 - Faster inserts on SQL Server, where the driver is the limit
 - Value distributions in the validation report
 - Several schemas in one run

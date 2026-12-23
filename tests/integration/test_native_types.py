@@ -21,7 +21,15 @@ CREATE TABLE parent (
   happened_at timestamptz NOT NULL,
   tags text[],
   address inet,
-  duration interval,
+  duration interval NOT NULL CHECK (duration > '00:00:00' AND duration <= interval '12 hours'),
+  numbers integer[] NOT NULL,
+  moods mood[],
+  prices numeric(8,2)[],
+  opened date[],
+  members uuid[],
+  codes varchar(5) ARRAY,
+  slots interval[],
+  odd interval year to month,
   small smallint NOT NULL,
   price money NOT NULL,
   ratio real NOT NULL,
@@ -155,6 +163,61 @@ def test_native_types_survive_insert_and_export(database: sa.URL, tmp_path) -> N
         report = viz.verify({"parent": 120, "child": 120})
         assert report.ok, report.failures
         assert not report.unchecked, report.unchecked
+    engine.dispose()
+
+
+def test_arrays_and_intervals_arrive_unchanged(database: sa.URL, tmp_path) -> None:
+    """The same values come back from an insert, from the SQL file and from the CSV file."""
+    if database.get_backend_name() != "postgresql":
+        pytest.skip("only PostgreSQL has these types")
+    engine = sa.create_engine(database, poolclass=sa.pool.NullPool)
+    names = ("inserted", "from_sql", "from_csv")
+    columns = (
+        "id int PRIMARY KEY, tags text[], sizes numeric(6,1)[] NOT NULL, took interval, days date[]"
+    )
+    run_script(engine, "".join(f"CREATE TABLE {n} ({columns});\n" for n in names))
+    odd = ["a,b", 'say "hi"', "it's", "back\\slash", "{x}", "NULL", "", " spaces "]
+    rule = {
+        "count": 80,
+        "columns": {
+            "tags": {
+                "generator": "array",
+                "items": {"generator": "choice", "values": odd},
+                "min_items": 0,
+                "max_items": 6,
+                "null_probability": 0.1,
+            },
+            "took": {"generator": "duration", "min": 1, "max": "3 days 01:00:30"},
+        },
+    }
+    url = database.render_as_string(hide_password=False)
+
+    def load(name: str) -> list[tuple[object, ...]]:
+        with engine.connect() as connection:
+            query = f"SELECT id, tags, sizes, took, days FROM {name} ORDER BY id"
+            return [tuple(r) for r in connection.exec_driver_sql(query)]
+
+    for name in names:
+        with SchemaViz(url, {"include": [name], "tables": {name: rule}}) as viz:
+            expected = [tuple(r.values()) for r in viz.generate().to_dict()[name]]
+            assert any(row[1] == [] for row in expected), "an empty array is a case of its own"
+            if name == "inserted":
+                viz.apply(confirm=viz.target.database)
+            else:
+                kind = name.removeprefix("from_")
+                viz.generate(tmp_path / kind, format=kind)
+        if name == "from_sql":
+            run_script(engine, (tmp_path / "sql" / "data.sql").read_text(encoding="utf-8"))
+        if name == "from_csv":
+            raw = engine.raw_connection()
+            with (
+                raw.cursor() as cursor,
+                cursor.copy("COPY from_csv FROM STDIN WITH (FORMAT csv, HEADER)") as copy,
+            ):
+                copy.write((tmp_path / "csv" / "from_csv.csv").read_bytes())
+            raw.commit()
+            raw.close()
+        assert load(name) == expected, name
     engine.dispose()
 
 

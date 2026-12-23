@@ -23,7 +23,9 @@ SchemaViz reports what it cannot do in `inspect` and `plan`. This page is the fu
 
 **Values**
 
-- Arrays, intervals, geometry and other special types are not generated: they stay NULL or use their
+- Arrays have one dimension. Arrays of JSON or binary values, arrays in unique keys, and intervals of
+  years and months are not generated.
+- Geometry and other special types are not generated: they stay NULL or use their
   default, or need a `constant` or `choice` rule.
 - Product names, titles, descriptions and categories are English in every locale.
 - States, cities and postal codes are coherent for a built-in list of places in 15 countries. Street
