@@ -1,5 +1,5 @@
 # Prepares a draft GitHub release from a version tag. It never publishes to PyPI:
-# see docs/releasing.md for the manual step that needs the owner's approval.
+# publishing the draft by hand starts that upload, see docs/releasing.md.
 name: Release
 
 on:

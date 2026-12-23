@@ -13,11 +13,11 @@ For a server database, add its driver, for example `pip install "schemaviz[postg
 
 ## 2. Get a database
 
-Use your own development database, or download [examples/shop.sql](../examples/shop.sql) and create the
-example shop:
+Use your own development database, or create the [example shop](../examples/shop.sql) that comes with the
+package:
 
 ```bash
-python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('shop.sql').read())"
+python -c "import sqlite3, importlib.resources as r; sqlite3.connect('shop_dev.db').executescript((r.files('schemaviz') / 'gui/example.sql').read_text())"
 ```
 
 ```bash
