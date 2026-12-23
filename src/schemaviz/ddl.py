@@ -245,7 +245,7 @@ def _type_facts(words: list[str], args: list[str], dialect: str) -> dict[str, An
         return {"kind": Kind.JSON}
     if name in {"UUID", "UNIQUEIDENTIFIER"}:
         return {"kind": Kind.UUID}
-    if name in _TEXT:
+    if name in _TEXT or (name == "XML" and dialect == "mssql"):
         return {"kind": Kind.STRING, "length": None}
     if name in _SIZED_TEXT:
         if name == "SYSNAME":
@@ -588,6 +588,13 @@ class _Reader:
                 return True
         if self.dialect == "mssql" and part.is_next("INDEX"):
             return True
+        if self.dialect == "mssql" and part.accept("DEFAULT"):  # DEFAULT (0) FOR [column]
+            self.default(part, False)
+            if part.accept("FOR"):
+                key = _key(self.name(part))
+                if key in draft.columns:
+                    draft.columns[key] = replace(draft.columns[key], has_default=True)
+            return True
         if name is not None:
             raise _NotUnderstood(f"constraint {name} is of an unknown kind")
         part.pos = start
@@ -729,9 +736,18 @@ class _Reader:
             draft.exact_integer.add(_key(name))
 
         label = None
+        order = [k for k in draft.columns if k != _key(name)]
+        place = len(order)
         while not part.done:
             if part.accept("CONSTRAINT"):
                 label = self.name(part)
+                continue
+            if self.mysql and part.accept("FIRST"):
+                place = 0
+                continue
+            if self.mysql and part.accept("AFTER"):
+                before = _key(self.name(part))
+                place = order.index(before) + 1 if before in order else place
                 continue
             if part.accept("NOT", "NULL"):
                 nullable = False
@@ -795,6 +811,9 @@ class _Reader:
             generated=generated,
             **facts,
         )
+        if place < len(order):
+            order.insert(place, _key(name))
+            draft.columns = {k: draft.columns[k] for k in order}
 
     def default(self, part: _Cursor, auto: bool) -> tuple[bool, bool]:
         """Whether a sequence fills the column, and whether it has another default."""
@@ -983,7 +1002,8 @@ class _Reader:
         if before and self.dialect == "mssql":  # identity and default stay
             now = draft.columns[key]
             draft.columns[key] = replace(now, auto=before.auto, has_default=before.has_default)
-        draft.columns = {k: draft.columns[k] for k in [*order, key] if k in draft.columns}
+        if not any(token.upper in {"FIRST", "AFTER"} for token in part.tokens):
+            draft.columns = {k: draft.columns[k] for k in [*order, key] if k in draft.columns}
 
     def alter_column(self, draft: _Draft, part: _Cursor) -> None:
         key = _key(self.name(part))

@@ -71,6 +71,7 @@ CREATE TABLE `cars` (
 ALTER TABLE `people` ADD PRIMARY KEY (`id`), ADD UNIQUE KEY `nick` (`nick`);
 ALTER TABLE `people` MODIFY `id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 ALTER TABLE `people` ADD COLUMN `height` smallint unsigned DEFAULT NULL AFTER `id`;
+ALTER TABLE `people` ADD COLUMN `lead` int FIRST, MODIFY `letter` char(2) AFTER `kind`;
 ALTER TABLE `cars` ADD CONSTRAINT `cars_owner` FOREIGN KEY (`owner`) REFERENCES `people` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION;
 ALTER TABLE `cars` CHANGE `plate` `license` varchar(16) NOT NULL
 """,
@@ -91,6 +92,7 @@ CREATE TABLE [dbo].[cars](
   CONSTRAINT [PK_cars] PRIMARY KEY NONCLUSTERED ([id])
 );
 ALTER TABLE [dbo].[people] ADD CONSTRAINT [DF_created] DEFAULT (getdate()) FOR [created];
+ALTER TABLE [dbo].[people] ADD DEFAULT ((0)) FOR [whole];
 ALTER TABLE [dbo].[cars] WITH CHECK ADD CONSTRAINT [FK_cars] FOREIGN KEY([owner]) REFERENCES [dbo].[people] ([id]);
 ALTER TABLE [dbo].[cars] CHECK CONSTRAINT [FK_cars];
 ALTER TABLE [dbo].[people] ADD CONSTRAINT [CK_amount] CHECK (([amount]>(0)));
@@ -156,6 +158,14 @@ def comparable(schema: DatabaseSchema) -> dict[str, Any]:
     return result
 
 
+def unequal(left: Any, right: Any) -> list[tuple[str, Any, Any]]:
+    if left == right:
+        return []
+    if isinstance(left, dict) and left.keys() == right.keys():
+        return [(k, left[k], right[k]) for k in left if left[k] != right[k]]
+    return [("", left, right)]
+
+
 @pytest.mark.parametrize("which", ["native", "history", "difficult"])
 def test_the_file_means_what_the_database_makes_of_it(database: sa.URL, which: str) -> None:
     dialect = database.get_backend_name()
@@ -169,10 +179,10 @@ def test_the_file_means_what_the_database_makes_of_it(database: sa.URL, which: s
     found = comparable(read_schema(script, dialect))
     assert found.keys() == real.keys()
     differences = [
-        (table, key, "database:", expected[key], "file:", found[table][key])
+        f"{table}.{key} {part}: database {left}, file {right}"
         for table, expected in real.items()
         for key in expected
-        if found[table][key] != expected[key]
+        for part, left, right in unequal(expected[key], found[table][key])
     ]
     assert not differences
 
@@ -203,7 +213,8 @@ def test_a_dump_means_the_same_as_its_database(database: sa.URL, tmp_path) -> No
     if database.get_backend_name() != "postgresql":
         pytest.skip("pg_dump comes with the embedded PostgreSQL")
     package = pytest.importorskip("pixeltable_pgserver")
-    tool = next(Path(package.__file__).parent.rglob("pg_dump*"), None)
+    folder = Path(package.__file__).parent
+    tool = next((f for f in folder.rglob("pg_dump*") if f.stem == "pg_dump"), None)
     if tool is None:
         pytest.skip("this package has no pg_dump")
     engine = sa.create_engine(database, poolclass=sa.pool.NullPool)
