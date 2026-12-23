@@ -4,6 +4,10 @@ Five minutes from an empty database to verified test data. You need Python 3.10 
 
 ## 1. Install
 
+> **Not on PyPI yet.** Until the upload is done, install the release from GitHub:
+> `pip install https://github.com/Chrisyesaya/schemaviz/releases/download/v0.1.0/schemaviz-0.1.0-py3-none-any.whl`, or with a driver
+> `pip install "schemaviz[postgres] @ https://github.com/Chrisyesaya/schemaviz/releases/download/v0.1.0/schemaviz-0.1.0-py3-none-any.whl"`.
+
 ```bash
 pip install schemaviz
 ```
