@@ -308,10 +308,19 @@ def test_every_page_can_be_reached_on_a_phone(page, shop) -> None:
         assert box["x"] + box["width"] <= 375
         assert box["y"] > 600
         link.click()
-        assert link.get_attribute("aria-current") == "page"
+        page.locator(".links [aria-current=page]", has_text=name).wait_for()
     page.get_by_role("link", name="Diagram", exact=True).click()
     # Text is large enough to read without zooming first.
     assert page.locator(".node .title").first.bounding_box()["height"] > 12
+
+
+@pytest.mark.parametrize("width", [375, 768])
+def test_long_paths_stay_inside_the_form(page, shop, width: int) -> None:
+    open_database(page)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.get_by_role("link", name="Connections", exact=True).click()
+    page.locator(".detail small").evaluate("e => e.textContent = 'x'.repeat(300)")
+    assert page.locator(".detail").evaluate("e => e.scrollWidth <= e.clientWidth")
 
 
 @pytest.mark.parametrize("width", [375, 768])
