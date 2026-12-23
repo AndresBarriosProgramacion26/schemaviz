@@ -11,6 +11,9 @@ seed produces; such changes are always listed here.
 - Schema files: `inspect`, `init`, `plan`, `preview` and `generate` can read an SQL script with
   `--schema-file` instead of a database. Also in the interface, in `schemaviz.yaml` and in Python with
   `SchemaViz.from_file`.
+- PostgreSQL arrays and intervals get values, with the new generators `array` and `duration`. Before, such
+  columns stayed NULL, or stopped the plan when they were mandatory. CHECK constraints on intervals are
+  understood. JSON and CSV files hold durations as ISO 8601, such as `PT1H30M`.
 
 ### Changed
 

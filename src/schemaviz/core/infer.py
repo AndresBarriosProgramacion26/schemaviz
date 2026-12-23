@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -121,6 +121,16 @@ def infer(table: Table, column: Column, hints: Hints, *, unique: bool, count: in
     return named or _by_type(table, column, hints, unique=unique, count=count)
 
 
+def infer_item(table: Table, column: Column, item: Column) -> Choice:
+    """What fills one element of an array. "tags" holds things that are called "tag"."""
+    name = re.sub(r"(?<=[^s])s$", "", re.sub(r"ies$", "y", snake(column.name)))
+    if item.kind in TEXT and re.search(r"(^|_)(tag|label|keyword)$", name):
+        return Choice("word")
+    choice = infer(table, replace(item, name=name), Hints(), unique=False, count=0)
+    # A headline per element would be odd.
+    return Choice("word") if choice == Choice("title") else choice
+
+
 def _ranged(generator: str, low: Any, high: Any, hints: Hints) -> Choice:
     """Use a name-based range, except where a CHECK constraint is stricter."""
     floor, ceiling = _as_decimal(hints.minimum), _as_decimal(hints.maximum)
@@ -211,5 +221,7 @@ def _by_type(table: Table, column: Column, hints: Hints, *, unique: bool, count:
         Kind.UUID: "uuid",
         Kind.JSON: "json",
         Kind.BINARY: "binary",
+        Kind.INTERVAL: "duration",
+        Kind.ARRAY: "array",
     }
     return Choice(simple.get(kind, "unsupported"))

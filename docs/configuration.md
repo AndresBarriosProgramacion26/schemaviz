@@ -71,6 +71,8 @@ their key columns, and columns that you copy with `from_parent`.
 | `integer`, `decimal`, `money` | `min`, `max` | `{ generator: money, min: 5, max: 900 }` |
 | `pattern` | `pattern` | `{ generator: pattern, pattern: "INV-####-??" }` |
 | `timestamp`, `date` | `start`, `end` | `{ generator: date, start: 2025-01-01, end: 2025-06-30 }` |
+| `duration` | `min`, `max` | `{ generator: duration, min: 15 minutes, max: 3 days }` for an interval |
+| `array` | `items`, `min_items`, `max_items` | `{ generator: array, max_items: 5, items: { generator: choice, values: [a, b, c] } }` |
 | `from_parent` | `column`, `via` | `{ generator: from_parent, column: total_amount }` |
 | `constant` | `value` | `{ generator: constant, value: EUR }` |
 | `faker` | `method` and its arguments | `{ generator: faker, method: license_plate }` |

@@ -12,7 +12,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
@@ -22,7 +22,7 @@ from typing import IO, Any
 import sqlalchemy as sa
 
 from .core.engine import Batch, Row
-from .core.model import DatabaseSchema
+from .core.model import DatabaseSchema, Kind
 from .core.planner import Plan
 from .core.validate import Report
 from .errors import ConfigError
@@ -41,7 +41,36 @@ def plain(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, (bytes, bytearray)):
         return base64.b64encode(value).decode()
+    if isinstance(value, timedelta):
+        return duration(value)
+    if isinstance(value, list):
+        return [plain(item) for item in value]
     return value
+
+
+def duration(value: timedelta) -> str:
+    """ISO 8601, such as P1DT2H30M, which databases and most languages can read."""
+    minutes, seconds = divmod(value.seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    fraction = f".{value.microseconds:06d}".rstrip("0") if value.microseconds else ""
+    parts = ((hours, "H"), (minutes, "M"), (f"{seconds}{fraction}", "S"))
+    clock = "".join(f"{n}{unit}" for n, unit in parts if n not in {0, "0"})
+    text = (f"{value.days}D" if value.days else "") + (f"T{clock}" if clock else "")
+    return f"P{text or 'T0S'}"
+
+
+def array_text(value: list[Any]) -> str:
+    """The text form of a PostgreSQL array, such as {"red","light blue",NULL}."""
+
+    def element(item: Any) -> str:
+        if item is None:
+            return "NULL"
+        if isinstance(item, list):
+            return array_text(item)
+        text = str(plain(item)).replace("\x00", "")
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    return "{" + ",".join(element(item) for item in value) + "}"
 
 
 def literal(value: Any, dialect: str) -> str:
@@ -67,6 +96,8 @@ def literal(value: Any, dialect: str) -> str:
         value = value.isoformat(sep="T" if dialect == "mssql" else " ")
     elif isinstance(value, (date, time)):
         value = value.isoformat()
+    elif isinstance(value, timedelta):
+        value = duration(value)
     text = str(value).replace("\x00", "").replace("'", "''")
     if dialect in {"mysql", "mariadb"}:
         text = text.replace("\\", "\\\\")
@@ -75,7 +106,11 @@ def literal(value: Any, dialect: str) -> str:
 
 def fingerprint(schema: DatabaseSchema) -> str:
     """Identifies the schema structure, so that a changed schema is noticed."""
-    data = json.dumps([asdict(t) for t in schema.tables.values()], sort_keys=True, default=str)
+    tables = [asdict(t) for t in schema.tables.values()]
+    for column in (c for t in tables for c in t["columns"]):
+        if column["item"] is None:  # keeps the value that earlier versions computed
+            del column["item"]
+    data = json.dumps(tables, sort_keys=True, default=str)
     return hashlib.sha256(data.encode()).hexdigest()[:16]
 
 
@@ -156,8 +191,14 @@ class Exporter:
         handle = self._files[_file_name(batch.table, self.format)]
         if self.format == "csv":
             writer = csv.writer(handle, lineterminator="\n")
+            arrays = _arrays(self.plan, batch.table)
             for row in batch.rows:
-                writer.writerow([_csv_value(v) for v in row.values()])
+                writer.writerow(
+                    [
+                        array_text(v) if k in arrays and v is not None else _csv_value(v)
+                        for k, v in row.items()
+                    ]
+                )
             return
         for row in batch.rows:
             first = not self._counts.get(batch.table)
@@ -200,6 +241,11 @@ class Exporter:
     ) -> None:
         if kind is not None:
             self.abort()
+
+
+def _arrays(plan: Plan, table: str) -> set[str]:
+    """Columns whose lists are arrays of the database, not JSON."""
+    return {c.name for c in plan.tables[table].table.columns if c.kind is Kind.ARRAY}
 
 
 def _csv_value(value: Any) -> Any:
@@ -254,6 +300,7 @@ class _SqlScript:
                 self.out(f"SET IDENTITY_INSERT {self.table(name)} ON;\n")
                 self.open_identity = name
         columns = list(batch.rows[0])
+        arrays = _arrays(self.plan, name)
         head = f"INSERT INTO {self.table(name)} ({', '.join(self.quote(c) for c in columns)})"
         if identity and self.dialect == "postgresql":
             head += " OVERRIDING SYSTEM VALUE"
@@ -261,6 +308,11 @@ class _SqlScript:
             lines = []
             for row in batch.rows[start : start + _ROWS_PER_INSERT]:
                 values = [None if c in late else row[c] for c in columns]
+                if arrays:
+                    values = [
+                        array_text(v) if c in arrays and v is not None else v
+                        for c, v in zip(columns, values, strict=True)
+                    ]
                 lines.append(f"({', '.join(literal(v, self.dialect) for v in values)})")
                 if any(row[c] is not None for c in late):
                     self.updates.append(self._update(name, row, late, table.primary_key))

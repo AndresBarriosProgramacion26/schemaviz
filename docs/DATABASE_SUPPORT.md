@@ -57,7 +57,8 @@ Use `--schema NAME`, or `database.schema` in the configuration, for a schema oth
 | Enumerations | CHECK list | `enum`, domains | `enum`; `set` gets one member | CHECK list |
 | Binary | yes | `bytea` | yes | `varbinary` |
 | Computed columns, `rowversion` | left to the database | left to the database | left to the database | left to the database |
-| Arrays, intervals, network, geometry, XML | | NULL or default, or needs a rule | NULL or default, or needs a rule | NULL or default, or needs a rule |
+| Arrays, intervals | no such type | yes, from 0.3 | no such type | no such type |
+| Network, geometry, XML | | NULL or default, or needs a rule | NULL or default, or needs a rule | NULL or default, or needs a rule |
 
 Constraints are read from the system catalog where the usual reflection misses them: inline UNIQUE and
 CHECK in SQLite, CHECK next to a column in MariaDB, and all CHECK constraints in SQL Server.

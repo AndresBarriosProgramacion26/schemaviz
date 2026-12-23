@@ -21,6 +21,8 @@ class Kind(str, Enum):
     JSON = "json"
     ENUM = "enum"
     BINARY = "binary"
+    INTERVAL = "interval"
+    ARRAY = "array"
     UNKNOWN = "unknown"
 
 
@@ -42,6 +44,8 @@ class Column:
     auto: bool = False
     #: The value is computed by the database and can never be written.
     generated: bool = False
+    #: What an array holds. It has no name of its own.
+    item: Column | None = None
 
 
 @dataclass(frozen=True)

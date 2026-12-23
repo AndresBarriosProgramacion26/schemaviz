@@ -16,6 +16,7 @@ from sqlalchemy.engine import URL, Connection, Engine, Inspector
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from ..core.model import Check, Column, DatabaseSchema, ForeignKey, Kind, Table, UniqueKey
+from ..ddl import array_facts, interval_facts
 from ..errors import ConnectionFailedError, SchemaVizError
 
 
@@ -307,7 +308,7 @@ class Adapter:
             type_ = T.Numeric(10 if type(type_).__name__ == "SMALLMONEY" else 17, 2)
         auto = self._is_auto(raw, primary)
         facts = classify(type_, type_name)
-        if facts["kind"] in {Kind.ENUM, Kind.JSON, Kind.UNKNOWN}:
+        if facts["kind"] in {Kind.ENUM, Kind.JSON, Kind.ARRAY, Kind.UNKNOWN}:
             self._native_types[table, raw["name"]] = type_
         column = Column(
             name=raw["name"],
@@ -401,6 +402,11 @@ def classify(type_: Any, type_name: str) -> dict[str, Any]:
         return {"kind": Kind.TIME}
     if isinstance(type_, T.JSON):
         return {"kind": Kind.JSON}
+    if type(type_).__name__ == "INTERVAL":
+        return interval_facts(getattr(type_, "fields", None))
+    if isinstance(type_, T.ARRAY):
+        item = type_.item_type
+        return array_facts(classify(item, type(item).__name__))
     if isinstance(type_, T._Binary):
         return {"kind": Kind.BINARY, "length": getattr(type_, "length", None)}
     if isinstance(type_, T.String):
@@ -422,5 +428,6 @@ def sql_type(column: Column) -> Any:
         Kind.UUID: T.Uuid(),
         Kind.JSON: T.JSON(),
         Kind.BINARY: T.LargeBinary(),
+        Kind.INTERVAL: T.Interval(),
     }
     return simple.get(column.kind, T.NullType())

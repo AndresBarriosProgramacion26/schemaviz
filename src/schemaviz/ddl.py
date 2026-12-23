@@ -195,8 +195,24 @@ def _integer(bits: int, unsigned: bool = False) -> dict[str, Any]:
     return {"kind": Kind.INTEGER, "min_int": -(2 ** (bits - 1)), "max_int": 2 ** (bits - 1) - 1}
 
 
+def interval_facts(fields: str | None) -> dict[str, Any]:
+    """INTERVAL YEAR TO MONTH and similar types drop what a duration consists of."""
+    known = not fields or fields.strip().upper().endswith("SECOND")
+    return {"kind": Kind.INTERVAL if known else Kind.UNKNOWN}
+
+
+def array_facts(facts: dict[str, Any]) -> dict[str, Any]:
+    if facts["kind"] in {Kind.UNKNOWN, Kind.ARRAY, Kind.JSON, Kind.BINARY}:
+        return {"kind": Kind.UNKNOWN}
+    return {"kind": Kind.ARRAY, "item": Column(name="", nullable=False, **facts)}
+
+
 def _type_facts(words: list[str], args: list[str], dialect: str) -> dict[str, Any]:
     """Kind and limits of a type, the same as inspecting a real column would give."""
+    if words[-1:] == ["[]"]:
+        return array_facts(_type_facts(words[:-1], args, dialect))
+    if words[:1] == ["INTERVAL"] and dialect == "postgresql":
+        return interval_facts(" ".join(words[1:]))
     mysql = dialect in {"mysql", "mariadb"}
     extra = {"UNSIGNED", "SIGNED", "ZEROFILL"}
     unsigned = "UNSIGNED" in words or "ZEROFILL" in words
@@ -271,6 +287,8 @@ def _type_facts(words: list[str], args: list[str], dialect: str) -> dict[str, An
 
 def type_facts(text: str, dialect: str) -> dict[str, Any]:
     """Kind and limits of a type as a database writes it, such as "numeric(10,2)"."""
+    if text.endswith("[]"):
+        return array_facts(type_facts(text[:-2], dialect))
     match = re.fullmatch(r"([^(]+?)\s*(?:\(([^)]*)\))?(\s+with(?:out)? time zone)?", text.strip())
     if not match:
         return {"kind": Kind.UNKNOWN}
@@ -708,8 +726,11 @@ class _Reader:
             if part.pos > first
             else ""
         )
+        if words[-1:] == ["ARRAY"]:  # the long form: integer ARRAY[4]
+            words.pop()
+            array = True
         if array:
-            words = ["ARRAY"]
+            words.append("[]")
         return words, args, text, plain
 
     def column(self, draft: _Draft, part: _Cursor) -> None:
@@ -718,7 +739,11 @@ class _Reader:
         nullable, auto, default, generated = True, False, False, False
         facts: dict[str, Any]
         user = self.types.get(_key(plain)) if len(words) == 1 else None
-        if user:
+        listed = self.types.get(_key(plain)) if len(words) == 2 and words[1] == "[]" else None
+        if listed:
+            # The rules of a domain also hold for each element, but are not read here.
+            facts = array_facts(listed.facts) if not listed.checks else {"kind": Kind.UNKNOWN}
+        elif user:
             facts, nullable, type_text = user.facts, user.nullable, user.name
             for item in user.checks:
                 text = re.sub(r"\bVALUE\b", f'"{name}"', item.sql, flags=re.I)
