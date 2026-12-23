@@ -1,10 +1,10 @@
-import { api, dialog, failure, field, h, note, number, patch, plural, size, swap, tag } from "./ui.js";
+import { api, dialog, failure, field, h, icon, note, number, patch, plural, size, swap, tag } from "./ui.js";
 import { app } from "./app.js";
 import { keyTags } from "./explorer.js";
 import { follow, reportView, verifyDialog } from "./runs.js";
 
 const LOCALES = ["en_US", "en_GB", "id_ID", "de_DE", "fr_FR", "es_ES", "it_IT", "nl_NL", "pt_BR", "ja_JP", "en_IN"];
-const AUTO_PREVIEW = 20_000;
+const AUTO_PREVIEW = 20_000, LIMIT = 25;
 const fresh = () => ({ generation: { seed: 42, locale: "en_US", default_count: 100, batch_size: 1000, start: "2024-01-01", end: "2026-01-01" }, tables: {}, include: "all" });
 
 function load() {
@@ -36,7 +36,7 @@ export function workspace(root) {
   const specs = new Map(app.generators.generators.map((g) => [g.name, g]));
   let settings = load();
   let plan = null, problem = null, preview = null, previewError = null, previewStale = true;
-  let current = tables[0]?.name, tab = "preview", shownTable = null, version = 0, timer = 0, alive = true, filter = "", forced = false;
+  let current = tables[0]?.name, tab = "preview", version = 0, timer = 0, alive = true, filter = "", forced = false;
 
   if (!tables.length) { swap(root, h("div", { class: "empty" }, h("h1", null, "Generate"), h("p", { class: "muted" }, "This schema has no tables."))); return; }
 
@@ -84,7 +84,7 @@ export function workspace(root) {
   async function loadPreview() {
     const mine = version;
     try {
-      const result = await api("preview", { settings, limit: 25 });
+      const result = await api("preview", { settings, limit: LIMIT });
       if (mine !== version || !alive) return;
       preview = result.tables; previewError = null; previewStale = false;
     } catch (error) {
@@ -105,13 +105,22 @@ export function workspace(root) {
     }, ...props });
     const ready = plan?.ok && !problem;
     patch(bar,
-      field("Seed", input("seed", { type: "number", step: "1" })),
-      h("button", { class: "btn small", type: "button", id: "g-random", onclick: () => { g.seed = Math.floor(Math.random() * 1e6); changed(); } }, "New seed"),
       field("Rows per table", input("default_count", { type: "number", min: "0", step: "1" })),
-      field("Locale", input("locale", { list: "locales" })), h("datalist", { id: "locales" }, LOCALES.map((l) => h("option", { value: l }))),
-      field("Dates from", input("start", { type: "date", class: "date" })),
-      field("to", input("end", { type: "date", class: "date" })),
-      field("Batch", input("batch_size", { type: "number", min: "1", max: "100000", step: "1" })),
+      h("div", { class: "pair" }, field("Seed", input("seed", { type: "number", step: "1" })),
+        h("button", { class: "btn square", type: "button", id: "g-random", title: "New seed", "aria-label": "New seed", onclick: () => { g.seed = Math.floor(Math.random() * 1e6); changed(); } }, icon("dice"))),
+      h("button", { class: "btn", type: "button", id: "g-more", popovertarget: "more-settings", title: "Locale, dates and batch size" },
+        `${g.locale}, ${g.start.slice(0, 4)} to ${g.end.slice(0, 4)}`, icon("down")),
+      h("div", { class: "pop", id: "more-settings", popover: "auto", role: "group", "aria-label": "More settings", ontoggle: (e) => {
+        if (e.newState !== "open") return;
+        const { left, bottom } = document.getElementById("g-more").getBoundingClientRect();
+        bar.style.setProperty("--pop-x", `${Math.max(8, Math.min(left, innerWidth - 328))}px`);
+        bar.style.setProperty("--pop-y", `${bottom + 6}px`);
+      } },
+      field("Locale", input("locale", { list: "locales" }), { help: "Language of names, addresses and text" }),
+      h("datalist", { id: "locales" }, LOCALES.map((l) => h("option", { value: l }))),
+      field("Dates from", input("start", { type: "date" }), { class: "half" }),
+      field("Dates to", input("end", { type: "date" }), { class: "half" }),
+      field("Batch size", input("batch_size", { type: "number", min: "1", max: "100000", step: "1" }), { help: "Rows that are written at a time" })),
       h("div", { class: "group" }, h("button", { class: "btn", type: "button", id: "b-config", onclick: configuration }, "Configuration"),
       h("button", { class: "btn", type: "button", id: "b-export", disabled: !ready, onclick: exportFiles }, "Export files"),
       h("button", { class: "btn primary", type: "button", id: "b-insert", disabled: !ready, onclick: insert }, "Insert into database")));
@@ -133,7 +142,7 @@ export function workspace(root) {
       return h("div", { class: `pick ${t.name === current ? "on" : ""} ${on || needed ? "" : "off"}` },
         h("input", { type: "checkbox", id: `k-${t.name}`, checked: on, "aria-label": `Generate ${t.name}`, onchange: (e) => toggle(t.name, e.target.checked) }),
         h("button", { type: "button", id: `p-${t.name}`, title: t.name, "aria-current": t.name === current ? "true" : null,
-          onclick: () => { current = t.name; shownTable = t.name; drawTables(); drawColumns(); drawOutput(); } }, t.name),
+          onclick: () => { current = t.name; panel.scrollTo(0, 0); cols.scrollTo(0, 0); drawTables(); drawColumns(); drawOutput(); } }, t.name),
         existing ? tag("existing") : needed ? h("span", { title: "Another table references it" }, tag("needed", "fk"))
           : planned && planned.count < wanted ? h("span", { title: "Lowered: a unique key allows no more rows" }, tag(`max ${number(planned.count)}`, "warn")) : h("span"),
         h("input", { type: "number", min: "0", step: "1", id: `r-${t.name}`, value: existing ? "" : own ?? "", disabled: existing || !(on || needed),
@@ -153,11 +162,11 @@ export function workspace(root) {
   // -- columns -----------------------------------------------------------------
   const automatic = (p, c) => {
     if (!p) return "Automatic";
-    if (p.role === "foreign_key") return `Automatic (${c.references[0]?.split(".")[0] ?? "reference"} row)`;
-    if (p.role === "identity") return "Automatic (assigned by the database)";
-    if (p.role === "derived") return "Automatic (from the CHECK constraint)";
-    if (p.role === "omitted") return `Automatic (${p.source})`;
-    return `Automatic (${p.generator})`;
+    if (p.role === "foreign_key") return `Automatic: a row of ${c.references[0]?.split(".")[0] ?? "the parent"}`;
+    if (p.role === "identity") return "Automatic: database key";
+    if (p.role === "derived") return "Automatic: from the CHECK";
+    if (p.role === "omitted") return `Automatic: ${p.source}`;
+    return `Automatic: ${p.generator}`;
   };
   const REASONS = { check: "CHECK constraint", enum: "allowed values", name: "column name", type: "column type", config: "your rule", reference: "foreign key" };
 
@@ -228,7 +237,7 @@ export function workspace(root) {
       onclick: () => { tab = key; forced = false; drawOutput(); } }, text);
     patch(tabs, h("div", { role: "tablist", "aria-label": "Result" }, tabButton("preview", "Preview"),
       tabButton("plan", serious ? `Plan (${plural(serious, "message")})` : "Plan")),
-    h("span", { class: "muted" }, plan && !problem ? `${plural(plan.total_rows, "row")}, about ${size(plan.estimated_bytes)}` : ""));
+    h("span", { class: "muted total" }, plan && !problem ? `${tab === "preview" && preview?.[current]?.rows.length === LIMIT ? `First ${LIMIT} rows shown. ` : ""}${plural(plan.total_rows, "row")} in total, about ${size(plan.estimated_bytes)}` : ""));
     patch(panel, tab === "plan" ? planView(issues) : previewView());
   }
   function planView(issues) {
@@ -249,12 +258,10 @@ export function workspace(root) {
         h("button", { class: "btn", type: "button", onclick: (e) => { e.target.disabled = true; e.target.textContent = "Generating…"; loadPreview(); } }, "Load preview"));
     }
     if (!preview) return h("p", { class: "issues muted" }, "Generating…");
-    const names = Object.keys(preview);
-    if (!names.length) return h("p", { class: "issues muted" }, "No table is selected.");
-    const name = names.includes(shownTable) ? shownTable : names.includes(current) ? current : names[0];
-    const data = preview[name];
-    return [h("div", { class: "tabs", role: "tablist", "aria-label": "Table in the preview" }, names.map((n) => h("button", { type: "button", role: "tab", class: "mono", "aria-selected": String(n === name), onclick: () => { shownTable = n; drawOutput(); } }, n))),
-      data.rows.length ? h("table", { class: "data dense", "aria-label": `Preview of ${name}` },
+    // The preview always follows the table that is open above it.
+    const name = current, data = preview[name];
+    if (!data) return h("p", { class: "issues muted" }, settings.tables[name]?.use_existing ? `${name} keeps its existing rows.` : `No rows are generated for ${name}. Select its checkbox to include it.`);
+    return [data.rows.length ? h("table", { class: "data dense", "aria-label": `Preview of ${name}` },
         h("thead", null, h("tr", null, data.columns.map((c) => h("th", { scope: "col" }, c)))),
         h("tbody", null, data.rows.map((r) => h("tr", null, r.map((v) => (v === null ? h("td", { class: "null" }, "NULL")
           : h("td", { title: String(v) }, typeof v === "object" ? JSON.stringify(v) : String(v))))))))
@@ -299,7 +306,7 @@ export function workspace(root) {
       } catch (error) { swap(message, failure(error)); start.disabled = false; }
     } }, `Export ${plural(plan.total_rows, "row")}`);
     swap(view.body,
-      h("div", { class: "row", role: "radiogroup", "aria-label": "Format" }, [["json", "JSON"], ["csv", "CSV"], ["sql", `SQL for ${app.state.connection.dialect}`]].map(([key, text]) =>
+      h("div", { class: "seg", role: "radiogroup", "aria-label": "Format" }, [["json", "JSON"], ["csv", "CSV"], ["sql", `SQL for ${app.state.connection.dialect}`]].map(([key, text]) =>
         h("label", { class: "check" }, h("input", { type: "radio", name: "format", checked: key === choice.format, onchange: () => { choice.format = key; } }), text))),
       field("Folder", h("input", { class: "mono", value: choice.folder, oninput: (e) => { choice.folder = e.target.value; } }), { help: `A full path, or relative to ${app.state.folder}` }),
       h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { choice.overwrite = e.target.checked; } }), "Replace files from an earlier export"),
@@ -338,9 +345,25 @@ export function workspace(root) {
     document.getElementById("confirm").focus();
   }
 
-  swap(root, h("div", { class: "fill" }, bar, h("div", { class: "ws" },
-    h("section", { class: "tables", "aria-label": "Tables" }, tableTools, list), cols,
-    h("section", { class: "out", "aria-label": "Plan and preview" }, tabs, panel))));
+  // -- the border between the rules and the preview can be moved
+  const ws = h("div", { class: "ws" });
+  const resize = (percent) => {
+    const value = Math.round(Math.min(80, Math.max(20, percent)));
+    ws.style.setProperty("--top", `${value}%`);
+    grip.setAttribute("aria-valuenow", value);
+    localStorage.setItem("sv:split", value);
+  };
+  const grip = h("div", { class: "grip", role: "separator", tabindex: "0", "aria-orientation": "horizontal", "aria-label": "Height of the column rules",
+    "aria-valuemin": "20", "aria-valuemax": "80", title: "Drag to resize",
+    onpointerdown: (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); },
+    onpointermove: (e) => { if (!grip.hasPointerCapture(e.pointerId)) return; const b = ws.getBoundingClientRect(); resize(((e.clientY - b.top) / b.height) * 100); },
+    onkeydown: (e) => { const step = { ArrowUp: -5, ArrowDown: 5 }[e.key]; if (step) { e.preventDefault(); resize(Number(grip.getAttribute("aria-valuenow")) + step); } } });
+  resize(Number(localStorage.getItem("sv:split")) || 54);
+
+  swap(root, h("div", { class: "fill" }, bar, ws));
+  ws.append(
+    h("section", { class: "tables", "aria-label": "Tables" }, tableTools, list), cols, grip,
+    h("section", { class: "out", "aria-label": "Plan and preview" }, tabs, panel));
   drawBar(); drawTables(); drawColumns(); drawOutput();
   update();
   return () => { alive = false; clearTimeout(timer); };

@@ -38,7 +38,7 @@ function route() {
 function themeButton() {
   const dark = () => (document.documentElement.dataset.theme ??
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
-  const content = () => [icon(dark() ? "sun" : "moon"), dark() ? "Use light theme" : "Use dark theme"];
+  const content = () => [icon(dark() ? "sun" : "moon"), h("span", null, dark() ? "Use light theme" : "Use dark theme")];
   const button = h("button", { class: "side-link", type: "button", onclick() {
     const next = dark() ? "light" : "dark";
     document.documentElement.dataset.theme = next;
@@ -53,8 +53,8 @@ export function drawShell() {
   const { connection, version } = app.state;
   swap(nav,
     h("a", { class: "brand", href: "#/" }, h("img", { src: "icon.svg", alt: "" }), "SchemaViz"),
-    Object.entries(PAGES).map(([key, page]) =>
-      h("a", { class: "side-link", href: `#/${key}`, id: `nav-${key}`, "aria-current": key === name ? "page" : null }, icon(key || "overview"), page.title)),
+    h("div", { class: "links" }, Object.entries(PAGES).map(([key, page]) =>
+      h("a", { class: "side-link", href: `#/${key}`, id: `nav-${key}`, "aria-current": key === name ? "page" : null }, icon(key || "overview"), page.title))),
     h("div", { class: "foot" },
       h("a", { class: "status", href: "#/connections" }, h("span", { class: `dot ${connection ? "on" : ""}` }),
         h("span", null, h("strong", null, connection ? connection.name : "Not connected"),
@@ -149,7 +149,11 @@ function diagramCard(schema, options = {}) {
 async function welcome(root) {
   const { profiles, activity } = app.state;
   app.example ??= await api("example");
-  const { erd, element } = diagramCard(app.example, { selected: "orders" });
+  // One table and its relatives stay readable next to the text.
+  const { tables } = app.example, { foreign_keys: links } = tables.find((t) => t.name === "orders");
+  const part = tables.filter((t) => t.name === "orders" || links.some((fk) => fk.table === t.name) ||
+    t.foreign_keys.some((fk) => fk.table === "orders"));
+  const { erd, element } = diagramCard({ tables: part }, { selected: "orders" });
   swap(root, h("div", { class: "welcome" },
     h("div", { class: "intro stack" },
       h("h1", null, "See your schema.", h("br"), "Fill it with data that fits."),
@@ -157,7 +161,7 @@ async function welcome(root) {
       quickConnect(),
       profiles.length > 0 && h("section", { class: "stack tight" }, h("h2", null, "Saved connections"), savedConnections(profiles)),
       activity.length > 0 && h("p", null, h("a", { href: "#/runs" }, "Recent runs"))),
-    h("figure", null, element, h("figcaption", { class: "muted" }, "The example database. Select a table to follow its relationships."))));
+    h("figure", null, element, h("figcaption", { class: "muted" }, "Part of the example database. Select a table to follow its relationships."))));
   return erd.destroy;
 }
 

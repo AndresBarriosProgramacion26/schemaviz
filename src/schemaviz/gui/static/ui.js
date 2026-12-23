@@ -11,6 +11,7 @@ function build(node, props, children) {
       (node.handlers ??= {})[key.slice(2)] = value;
       node.addEventListener(key.slice(2), handle);
     }
+    else if (key.startsWith("--")) node.style.setProperty(key, value); // the CSP forbids style attributes in markup
     else if (key === "value" || key === "checked" || key === "disabled") node[key] = value;
     else node.setAttribute(key, value === true ? "" : value);
   }
@@ -80,6 +81,7 @@ const ICONS = {
   generate: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500 18 18M18 6l-2.500 2.500M8.500 15.500 6 18",
   runs: "M12 4a8 8 0 1 0 .01 0M12 8v4.500l3 2",
   search: "M10.500 4.500a6 6 0 1 0 .01 0M15 15l5 5", close: "M6 6l12 12M18 6 6 18", plus: "M12 5v14M5 12h14", minus: "M5 12h14",
+  dice: "M4 4h16v16H4zM8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01", down: "M7 10l5 5 5-5",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", moon: "M19 14.500A8 8 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z",
   sun: "M12 8a4 4 0 1 0 .01 0M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400",
 };
