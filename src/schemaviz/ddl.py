@@ -252,7 +252,8 @@ def _type_facts(words: list[str], args: list[str], dialect: str) -> dict[str, An
     if (name == "TIMESTAMP" and dialect == "mssql") or name == "ROWVERSION":
         return {"kind": Kind.BINARY, "generated": True}
     if name in _DATETIMES:
-        return {"kind": Kind.DATETIME, "timezone": zone}
+        # DATETIMEOFFSET gets values without an offset, which SQL Server stores as UTC.
+        return {"kind": Kind.DATETIME, "timezone": zone and dialect != "mssql"}
     if name == "DATE":
         return {"kind": Kind.DATE}
     if name in {"TIME", "TIMETZ"}:
