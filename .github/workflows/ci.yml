@@ -147,7 +147,7 @@ jobs:
           TEST_URL: ${{ matrix.url }}
         run: |
           export ${{ matrix.variable }}="$TEST_URL"
-          uv run pytest tests/integration/test_databases.py tests/integration/test_native_types.py -m ${{ matrix.marker }} -k ${{ matrix.select }}
+          uv run pytest tests/integration -m ${{ matrix.marker }} -k ${{ matrix.select }}
       - name: Measure insert speed
         env:
           BENCHMARK_URL: ${{ matrix.url }}

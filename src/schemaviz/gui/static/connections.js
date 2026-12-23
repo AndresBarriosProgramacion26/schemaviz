@@ -71,7 +71,7 @@ function form(profile) {
             field("Password", input("password", { type: "password", autocomplete: "new-password" }), {
               class: "s3", help: "Kept in memory until you stop SchemaViz. Never saved." })]],
       !(sqlite && !variable) && field("Schema", input("schema", { placeholder: "Default", list: "c-schemas" }), {
-        help: "Test the connection to get suggestions." }),
+        help: script ? "Only needed when the script has several schemas." : "Test the connection to get suggestions." }),
       h("datalist", { id: "c-schemas" }, schemas.map((name) => h("option", { value: name }))));
   }
 
