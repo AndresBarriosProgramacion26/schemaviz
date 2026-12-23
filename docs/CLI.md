@@ -147,3 +147,4 @@ List the available value generators and their parameters.
 | Option | Meaning |
 | --- | --- |
 | `--plugin` | Python module that registers custom generators. It is executed. |
+| `--json` | Machine-readable output. |

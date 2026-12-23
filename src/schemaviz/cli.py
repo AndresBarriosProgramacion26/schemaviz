@@ -566,18 +566,29 @@ def ui(
 
 
 @app.command()
-def generators(plugin: PluginOption = None) -> None:
+def generators(plugin: PluginOption = None, as_json: JsonOption = False) -> None:
     """List the available value generators and their parameters."""
     for module in plugin or []:
         sys.path.insert(0, str(Path.cwd()))
         importlib.import_module(module)
+    rows = [
+        (spec.name, spec.params, spec.required, spec.doc)
+        for spec in (registry.spec(name) for name in registry.names())
+    ]
+    rows.append(("default", (), (), "Leave the column to its database default."))
+    rows.append(("reference", ("distribution",), (), "A parent row: uniform, even or skewed."))
+    if as_json:
+        data = [
+            {"name": name, "parameters": params, "required": required, "description": doc}
+            for name, params, required, doc in rows
+        ]
+        typer.echo(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+
     grid = RichTable("Generator", "Parameters", "Produces")
-    for name in registry.names():
-        spec = registry.spec(name)
-        params = [f"{p}*" if p in spec.required else p for p in spec.params]
-        grid.add_row(name, ", ".join(params), escape(spec.doc))
-    grid.add_row("default", "", "Leave the column to its database default.")
-    grid.add_row("reference", "distribution", "A parent row: uniform, even or skewed.")
+    for name, params, required, doc in rows:
+        labels = [f"{p}*" if p in required else p for p in params]
+        grid.add_row(name, ", ".join(labels), escape(doc))
     out.print(grid)
     out.print("* required")
 
