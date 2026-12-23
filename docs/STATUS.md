@@ -4,7 +4,8 @@ Updated 2026-12-23. Read this first when you resume work.
 
 ## State
 
-Release candidate for 0.1.0 on `main`. The repository is private and nothing is published.
+0.1.0 is prepared for release on `main`. PyPI needs the one-time setup in
+[releasing.md](releasing.md#pypi-setup-once) before the draft release is published.
 
 - Command line, Python SDK and graphical interface work and share one engine.
 - CI covers Python 3.10 to 3.14 on Linux, 3.12 on Windows and macOS, real PostgreSQL 14 and 17,
@@ -15,16 +16,14 @@ Release candidate for 0.1.0 on `main`. The repository is private and nothing is 
 ## Not verified
 
 - The GitLab CI example has not been run.
-- Creating the draft release needs a version tag, so only the rest of the release workflow has run.
+- The upload to PyPI has not run yet.
 - The interface was tested in Chromium and Edge, not in Firefox or Safari.
 - No user outside the project has tried it yet.
 
 ## Waiting for the owner
 
-- Decide about the personal email address in the history: see the checklist in
-  [releasing.md](releasing.md#before-the-first-public-release).
-- Approve the tag `v0.1.0`, making the repository public, and publishing to PyPI.
+- Add the pending publisher on PyPI, then publish the draft release.
 
 ## Next steps
 
-See [ROADMAP.md](ROADMAP.md) and the checklist in [releasing.md](releasing.md).
+See [ROADMAP.md](ROADMAP.md).

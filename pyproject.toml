@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.25", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "schemaviz"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "Generate realistic, relationally consistent test data from your database schema."
-readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -45,6 +44,8 @@ schemaviz = "schemaviz.cli:main"
 [project.urls]
 Repository = "https://github.com/Chrisyesaya/schemaviz"
 Issues = "https://github.com/Chrisyesaya/schemaviz/issues"
+Changelog = "https://github.com/Chrisyesaya/schemaviz/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Chrisyesaya/schemaviz/tree/main/docs"
 
 [dependency-groups]
 dev = [
@@ -65,6 +66,21 @@ dev = [
 
 [tool.hatch.version]
 path = "src/schemaviz/__init__.py"
+
+# PyPI cannot resolve relative links, so point them at the repository.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((docs/images/[^)]+)\)'
+replacement = '](https://raw.githubusercontent.com/Chrisyesaya/schemaviz/v$HFPR_VERSION/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?:|#)([^)]+)\)'
+replacement = '](https://github.com/Chrisyesaya/schemaviz/blob/v$HFPR_VERSION/\1)'
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE"]

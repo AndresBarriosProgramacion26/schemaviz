@@ -1,0 +1,27 @@
+# Uploads a release to PyPI once its owner publishes the draft on GitHub.
+# It uses trusted publishing, so there is no token to store. See docs/releasing.md.
+name: Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/schemaviz/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the files that the release workflow built and tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "schemaviz-*"
+      - uses: pypa/gh-action-pypi-publish@release/v1

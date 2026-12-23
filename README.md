@@ -11,8 +11,8 @@ SchemaViz is a test data generator; its diagram exists to help you understand a 
 
 ![The generation workspace with column rules and a live preview](docs/images/gui-generate.png)
 
-> **Status: release candidate for 0.1.0, not published to PyPI yet.** See
-> [supported databases](#supported-databases) and [known limitations](docs/limitations.md).
+> **Status: alpha.** 0.1.0 is the first release. See [supported databases](#supported-databases) and
+> [known limitations](docs/limitations.md).
 
 ## Why use it
 
@@ -30,19 +30,18 @@ SchemaViz is a test data generator; its diagram exists to help you understand a 
 
 ## Quickstart
 
-Python 3.10 or newer is required. Until the first release, install from a checkout:
+Python 3.10 or newer is required.
 
 ```bash
-git clone https://github.com/Chrisyesaya/schemaviz
-cd schemaviz
-pip install .                 # SQLite
-pip install ".[postgres]"     # or: mysql, mssql
+pip install schemaviz                 # SQLite
+pip install "schemaviz[postgres]"     # or: mysql, mssql
 ```
 
-Use your own development database, or create a small one to try:
+Use your own development database, or create a small one from
+[examples/shop.sql](examples/shop.sql):
 
 ```bash
-python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('examples/shop.sql').read())"
+python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('shop.sql').read())"
 export DATABASE_URL=sqlite:///shop_dev.db        # PowerShell: $env:DATABASE_URL = "sqlite:///shop_dev.db"
 ```
 

@@ -22,8 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: ./run-your-migrations.sh
-      # Until the first release, install from the repository instead of PyPI.
-      - run: pip install "schemaviz[postgres] @ git+https://github.com/Chrisyesaya/schemaviz"
+      - run: pip install "schemaviz[postgres]"
       - run: schemaviz apply --seed 42 --confirm shop_test
       - run: schemaviz verify
       - run: ./run-your-tests.sh
@@ -43,7 +42,7 @@ test:
     DATABASE_URL: postgresql://postgres:ci-only@postgres:5432/shop_test
   script:
     - ./run-your-migrations.sh
-    - pip install "schemaviz[postgres] @ git+https://github.com/Chrisyesaya/schemaviz"
+    - pip install "schemaviz[postgres]"
     - schemaviz apply --seed 42 --confirm shop_test --allow-host postgres
     - schemaviz verify
     - ./run-your-tests.sh
