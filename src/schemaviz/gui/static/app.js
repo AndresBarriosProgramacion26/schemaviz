@@ -58,7 +58,7 @@ export function drawShell() {
     h("div", { class: "foot" },
       h("a", { class: "status", href: "#/connections" }, h("span", { class: `dot ${connection ? "on" : ""}` }),
         h("span", null, h("strong", null, connection ? connection.name : "Not connected"),
-          connection && h("small", null, `${connection.dialect} ${connection.version}`))),
+          connection && h("small", null, connection.file ? `${connection.dialect} schema file` : `${connection.dialect} ${connection.version}`))),
       themeButton(), h("small", null, `Version ${version}`)));
 }
 
@@ -116,9 +116,9 @@ function quickConnect() {
     connect.disabled = false;
   };
   return h("form", { class: "quick", onsubmit: (e) => { e.preventDefault(); run("connections/quick", { text: input.value }); } },
-    h("label", { for: "quick" }, "Database URL or SQLite file"),
+    h("label", { for: "quick" }, "Database URL, SQLite file or SQL script"),
     h("div", { class: "joined" }, input, connect),
-    h("p", { class: "muted" }, "Only the structure is read, not your rows. A password stays in memory and is never saved."),
+    h("p", { class: "muted" }, "Only the structure is read, not your rows. A password stays in memory and is never saved. No database at hand? Enter a script with CREATE TABLE, such as db/schema.sql."),
     output,
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => run("connections/example", {}) }, "Try an example database"),
       h("a", { class: "btn quiet", href: "#/connections/new" }, "Add a connection step by step")));
@@ -134,7 +134,7 @@ function savedConnections(profiles) {
       await refresh();
       go("diagram");
     } catch (error) { swap(output, failure(error), h("a", { class: "btn small", href: `#/connections/${p.id}` }, "Edit the connection")); }
-  } }, h("strong", null, p.name), h("small", { class: "mono" }, p.url_env ? `$${p.url_env}` : p.dialect === "sqlite" ? p.database : `${p.host || "localhost"}/${p.database}`))))), output];
+  } }, h("strong", null, p.name), h("small", { class: "mono" }, p.url_env ? `$${p.url_env}` : p.file ? p.file : p.dialect === "sqlite" ? p.database : `${p.host || "localhost"}/${p.database}`))))), output];
 }
 
 /** A framed diagram for pages that are about something else. */
@@ -175,9 +175,9 @@ function overview(root) {
     onselect: (name) => { if (name) go(`diagram/${encodeURIComponent(name)}`); } });
   swap(root, h("div", { class: "page wide stack" },
     h("header", { class: "row spread" },
-      h("div", null, h("h1", null, connection.name), h("p", { class: "muted" }, `${connection.description} · server ${connection.version}`)),
+      h("div", null, h("h1", null, connection.name), h("p", { class: "muted" }, connection.file ? `${connection.description} · schema file` : `${connection.description} · server ${connection.version}`)),
       h("div", { class: "row" },
-        h("button", { class: "btn", type: "button", onclick: () => verifyDialog(() => draw()) }, "Verify constraints"),
+        !connection.file && h("button", { class: "btn", type: "button", onclick: () => verifyDialog(() => draw()) }, "Verify constraints"),
         h("a", { class: "btn primary", href: "#/generate" }, "Generate data"))),
     connection.production_signs.length > 0 && h("div", { class: "note bad" },
       h("p", null, "This looks like a production database, so SchemaViz will not write to it: ",

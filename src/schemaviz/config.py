@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy.engine import make_url
 
+from .ddl import DIALECTS
 from .errors import ConfigError
 
 DEFAULT_CONFIG_NAME = "schemaviz.yaml"
@@ -51,7 +52,25 @@ class DatabaseSection(_Strict):
     url_env: str = "DATABASE_URL"
     #: Only for URLs without a password, such as SQLite files.
     url: str | None = None
+    #: A script with CREATE TABLE statements, instead of a database.
+    file: str | None = None
+    dialect: str | None = None
     schema_name: str | None = Field(default=None, alias="schema")
+
+    @field_validator("dialect")
+    @classmethod
+    def _known_dialect(cls, value: str | None) -> str | None:
+        if value is not None and value not in DIALECTS:
+            raise ValueError(f"use one of: {', '.join(DIALECTS)}")
+        return value
+
+    @model_validator(mode="after")
+    def _one_source(self) -> DatabaseSection:
+        if self.file and self.url:
+            raise ValueError("set 'file' or 'url', not both")
+        if self.dialect and not self.file:
+            raise ValueError("'dialect' describes a schema file and needs 'file'")
+        return self
 
     @field_validator("url")
     @classmethod

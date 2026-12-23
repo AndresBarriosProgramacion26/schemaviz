@@ -15,6 +15,9 @@ a fixed port, and `--no-browser` to only print the address.
 Paste a database URL or the path of a SQLite file, and press Enter. The relationship diagram opens
 right away. *Try an example database* creates a small shop database in the settings folder.
 
+The path of an [SQL script](schema-files.md) works as well. There is no database behind it, so you
+can see the diagram and export files, but not insert or verify.
+
 *Add a connection step by step* opens a form instead. It can also read the URL from an environment
 variable, which you need for URLs with extra options. *Test connection* reports the server version and
 suggests schemas. Passwords stay in memory until you stop SchemaViz; they are never written to disk.

@@ -27,6 +27,8 @@ Show tables, constraints and relationships. Reads metadata only.
 | --- | --- |
 | `--url` | Database URL. Prefer --url-env when it has a password. |
 | `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
 | `--config`, `-c` | Configuration file [schemaviz.yaml]. |
 | `--schema` | Database schema to use. |
 | `--columns` | List every column. |
@@ -41,6 +43,8 @@ Write a starter configuration based on the schema.
 | --- | --- |
 | `--url` | Database URL. Prefer --url-env when it has a password. |
 | `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
 | `--schema` | Database schema to use. |
 | `--out`, `-o` | File to create. |
 | `--force` | Replace an existing file. |
@@ -53,6 +57,8 @@ Show what would be generated, in which order, and what needs attention.
 | --- | --- |
 | `--url` | Database URL. Prefer --url-env when it has a password. |
 | `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
 | `--config`, `-c` | Configuration file [schemaviz.yaml]. |
 | `--schema` | Database schema to use. |
 | `--profile` | Profile from the configuration. |
@@ -71,6 +77,8 @@ Show sample rows without writing anything.
 | --- | --- |
 | `--url` | Database URL. Prefer --url-env when it has a password. |
 | `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
 | `--config`, `-c` | Configuration file [schemaviz.yaml]. |
 | `--schema` | Database schema to use. |
 | `--profile` | Profile from the configuration. |
@@ -89,6 +97,8 @@ Write a validated dataset to files. The database is not changed.
 | --- | --- |
 | `--url` | Database URL. Prefer --url-env when it has a password. |
 | `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
 | `--config`, `-c` | Configuration file [schemaviz.yaml]. |
 | `--schema` | Database schema to use. |
 | `--profile` | Profile from the configuration. |

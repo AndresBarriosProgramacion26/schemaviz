@@ -27,6 +27,7 @@ rows, and can be tested with schemas written by hand.
 | `core/planner.py` | The plan: roles of columns, counts, problems and suggestions |
 | `core/engine.py` | Rows from a plan |
 | `core/validate.py` | Second opinion on the rows, computed from the schema alone |
+| `ddl.py` | Reads CREATE TABLE scripts without running them |
 | `adapters/` | Inspection, read-only connections and engine differences |
 | `linking.py` | How database-assigned keys travel through references |
 | `apply.py`, `export.py`, `verify.py` | Insert, write files, check a live database |

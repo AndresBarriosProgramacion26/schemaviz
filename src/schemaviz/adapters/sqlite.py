@@ -4,12 +4,13 @@ import re
 import sqlite3
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Connection, Engine, Inspector
 
-from ..core.model import Check, Table, UniqueKey
+from ..core.model import Check, DatabaseSchema, ForeignKey, Table, UniqueKey
 from ..errors import ConnectionFailedError
 from .base import Adapter, Target
 
@@ -96,6 +97,35 @@ class SQLiteAdapter(Adapter):
             connection.exec_driver_sql("BEGIN")
 
         return engine
+
+    def inspect(self) -> DatabaseSchema:
+        """Names are compared without case, so "REFERENCES Users (ID)" may mean users.id."""
+        found = super().inspect()
+        actual = {name.lower(): table for name, table in found.tables.items()}
+
+        def names(table: Table, columns: tuple[str, ...]) -> tuple[str, ...]:
+            known = {c.name.lower(): c.name for c in table.columns}
+            return tuple(known.get(c.lower(), c) for c in columns)
+
+        def resolved(table: Table, key: ForeignKey) -> ForeignKey:
+            target = actual.get(key.ref_table.lower())
+            columns = names(table, key.columns)
+            if target is None:
+                return replace(key, columns=columns, ref_columns=key.ref_columns or columns)
+            wanted = names(target, key.ref_columns) or target.primary_key
+            return replace(key, columns=columns, ref_table=target.name, ref_columns=wanted)
+
+        tables = {
+            name: replace(t, foreign_keys=tuple(resolved(t, k) for k in t.foreign_keys))
+            for name, t in found.tables.items()
+        }
+        return replace(found, tables=tables)
+
+    def _implicit_target(self, inspector: Inspector, item: Any) -> tuple[str, ...]:
+        try:
+            return super()._implicit_target(inspector, item)
+        except sa.exc.NoSuchTableError:  # written in another case; see inspect()
+            return ()
 
     def _extra_notes(self, connection: Connection, name: str) -> list[str]:
         triggers = connection.scalar(

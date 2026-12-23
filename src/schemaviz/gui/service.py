@@ -24,6 +24,7 @@ from ..core.graph import fk_is_nullable, to_mermaid
 from ..core.model import DatabaseSchema
 from ..core.planner import DISTRIBUTIONS, Plan
 from ..core.validate import Report
+from ..ddl import decode, detect_dialect
 from ..errors import CancelledError, ConfigError, SchemaVizError
 from ..export import FORMATS, plain
 from ..sdk import SchemaViz
@@ -221,6 +222,7 @@ class Service:
             "name": profile["name"],
             "dialect": target.dialect,
             "host": target.host,
+            "file": bool(profile["file"]),
             "database": target.database,
             "schema": viz.schema.name if target.dialect != "sqlite" else None,
             "description": target.describe(),
@@ -238,6 +240,13 @@ class Service:
     # -- connections ---------------------------------------------------------
     def _connect(self, body: Body) -> tuple[Body, SchemaViz, str | None]:
         profile = clean_profile(body)
+        if profile["file"]:
+            viz = SchemaViz.from_file(
+                profile["file"],
+                dialect=profile["dialect"] or None,
+                schema=profile["schema"] or None,
+            )
+            return profile, viz, None
         password = body.get("password") or self._passwords.get(profile["id"])
         viz = SchemaViz(profile_url(profile, password), Config(), schema=profile["schema"] or None)
         return profile, viz, password
@@ -246,6 +255,8 @@ class Service:
         _, viz, _password = self._connect(body)
         with viz:
             version = viz.adapter.server_version()
+            if body.get("file"):
+                viz.inspect()  # there is no server to ask, so reading the script is the test
             schemas = [] if viz.target.dialect == "sqlite" else viz.adapter.schema_names()
             return {
                 "description": viz.target.describe(),
@@ -255,10 +266,10 @@ class Service:
             }
 
     def quick_connect(self, body: Body) -> Body:
-        """Connect with one line of text: a URL, or the path of a SQLite file."""
+        """Connect with one line of text: a URL, or the path of a SQLite file or SQL script."""
         text = str(body.get("text") or "").strip().strip("\"'")
         if not text:
-            raise ConfigError("Enter a database URL or the path of a SQLite file.")
+            raise ConfigError("Enter a database URL, a SQLite file or an SQL script.")
         details: Body = {"dialect": "sqlite", "database": text}
         if "://" in text:
             url = open_adapter(text).url  # checks the form and the type of database
@@ -275,8 +286,17 @@ class Service:
                 "username": url.username,
                 "password": url.password,
             }
+        elif text.lower().endswith(".sql"):
+            path = Path(text)
+            dialect = detect_dialect(decode(path.read_bytes())) if path.is_file() else ""
+            if dialect is None:
+                raise ConfigError(
+                    "The type of database is not clear from this script.",
+                    suggestion="Add a connection step by step, where you can choose it.",
+                )
+            details = {"file": text, "dialect": dialect}
         # Connecting twice should not leave two entries behind.
-        same = ("dialect", "host", "port", "database", "username")
+        same = ("dialect", "host", "port", "database", "username", "file")
         wanted = clean_profile(details)
         for known in self.store.profiles():
             if not known["url_env"] and all(known[k] == wanted[k] for k in same):

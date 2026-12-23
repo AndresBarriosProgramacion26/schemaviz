@@ -9,7 +9,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, overload
 
-from .adapters import Adapter, Target, open_adapter
+from .adapters import Adapter, SchemaFileAdapter, Target, open_adapter
 from .apply import ApplyResult, apply_plan
 from .config import Config, load_config, parse_config, resolve_url
 from .core.engine import Batch, Engine, Row
@@ -19,7 +19,7 @@ from .core.model import DatabaseSchema
 from .core.planner import Plan, build_plan
 from .core.validate import DatasetValidator, Report
 from .dataset import Dataset
-from .errors import GenerationError
+from .errors import ConfigError, GenerationError
 from .export import Exporter
 from .safety import Assessment, assess, require_confirmation, require_writable
 from .verify import verify_database
@@ -42,7 +42,13 @@ class SchemaViz:
         *,
         schema: str | None = None,
         registry: Registry | None = None,
+        schema_file: str | Path | None = None,
+        dialect: str | None = None,
     ) -> None:
+        if schema_file is not None and url is not None:
+            raise ConfigError("Pass a URL or a schema file, not both.")
+        if dialect is not None and schema_file is None:
+            raise ConfigError("'dialect' describes a schema file. A URL names its own.")
         if isinstance(config, Config):
             self.config = config
         elif isinstance(config, (str, Path)):
@@ -50,8 +56,14 @@ class SchemaViz:
         else:
             self.config = parse_config(dict(config) if config is not None else None)
         self.registry = registry or default_registry
-        self.adapter: Adapter = open_adapter(
-            resolve_url(self.config, url=url), schema or self.config.database.schema_name
+        database = self.config.database
+        chosen = schema or database.schema_name
+        if schema_file is None and url is None and database.file:
+            schema_file, dialect = database.file, database.dialect
+        self.adapter: Adapter = (
+            SchemaFileAdapter(Path(schema_file), dialect, chosen)
+            if schema_file is not None
+            else open_adapter(resolve_url(self.config, url=url), chosen)
         )
         self._plan: Plan | None = None
 
@@ -67,6 +79,24 @@ class SchemaViz:
         """Connect with the URL in an environment variable."""
         return cls(
             resolve_url(Config(), url_env=variable), config, schema=schema, registry=registry
+        )
+
+    @classmethod
+    def from_file(
+        cls,
+        path: str | Path,
+        config: Config | Mapping[str, Any] | str | Path | None = None,
+        *,
+        dialect: str | None = None,
+        schema: str | None = None,
+        registry: Registry | None = None,
+    ) -> SchemaViz:
+        """Read the tables from a script with CREATE TABLE statements, without a database.
+
+        ``dialect`` is needed when the text does not show which database it is for.
+        """
+        return cls(
+            None, config, schema=schema, registry=registry, schema_file=path, dialect=dialect
         )
 
     def with_options(
@@ -247,6 +277,7 @@ class SchemaViz:
 
     def check_writable(self, confirm: str | None) -> None:
         """Raise unless the target may be written to and was named correctly."""
+        self.adapter.require_connection()
         require_writable(self.assess(), self.target)
         require_confirmation(self.target, confirm)
 
@@ -270,4 +301,5 @@ class SchemaViz:
 
     def verify(self, expected: Mapping[str, int] | None = None) -> Report:
         """Check every constraint in the database with read-only queries."""
+        self.adapter.require_connection()
         return verify_database(self.adapter, self.schema, expected=expected)

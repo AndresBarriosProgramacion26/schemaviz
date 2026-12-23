@@ -16,7 +16,7 @@ export function connections(root, [selected]) {
       h("div", { class: "list" },
         profiles.length ? profiles.map((p) => h("button", { class: "item", type: "button",
           "aria-current": p === current ? "true" : null, onclick: () => go(`connections/${p.id}`) },
-        h("span", null, p.name), h("small", { class: connection?.profile === p.id ? "live" : "" }, connection?.profile === p.id ? "connected" : p.url_env ? "variable" : label(p.dialect))))
+        h("span", null, p.name), h("small", { class: connection?.profile === p.id ? "live" : "" }, connection?.profile === p.id ? "connected" : p.url_env ? "variable" : p.file ? "script" : label(p.dialect))))
           : h("p", { class: "muted note" }, "Saved connections appear here."))),
     h("div", { class: "detail" }, form(current))));
 }
@@ -41,18 +41,24 @@ function form(profile) {
   const input = (key, props = {}) => h("input", { id: `c-${key}`, value: draft[key] ?? "", autocomplete: "off", spellcheck: "false",
     oninput: (e) => { draft[key] = e.target.value; }, ...props });
 
+  const mode = () => draft.mode ?? (draft.file ? "file" : draft.url_env ? "variable" : "details");
+
   function drawFields() {
-    const variable = draft.mode ? draft.mode === "variable" : Boolean(draft.url_env);
+    const variable = mode() === "variable", script = mode() === "file";
     const sqlite = draft.dialect === "sqlite";
     swap(fields,
       field("Name", input("name", { placeholder: "Shop, development" })),
       h("div", { class: "seg", role: "radiogroup", "aria-label": "How to connect" },
-        [["details", "Enter details"], ["variable", "Read an environment variable"]].map(([mode, text]) =>
-          h("label", { class: "check" }, h("input", { type: "radio", name: "mode", id: `c-${mode}`, checked: variable === (mode === "variable"),
-            onchange: () => { draft.mode = mode; drawFields(); } }), text))),
+        [["details", "Enter details"], ["variable", "Read an environment variable"], ["file", "Read an SQL script"]].map(([key, text]) =>
+          h("label", { class: "check" }, h("input", { type: "radio", name: "mode", id: `c-${key}`, checked: mode() === key,
+            onchange: () => { draft.mode = key; drawFields(); } }), text))),
       variable
         ? field("Variable", input("url_env", { placeholder: "DATABASE_URL", class: "mono" }), {
           help: "It holds the full URL. Set it before you start SchemaViz." })
+        : script ? [field("Script", input("script", { value: draft.file ?? "", oninput: (e) => { draft.file = e.target.value; }, placeholder: "db/schema.sql", class: "mono" }), {
+          help: `CREATE TABLE statements, a dump, or migrations in one file. A full path, or relative to ${app.state.folder}` }),
+        field("Written for", h("select", { id: "c-script-dialect", onchange: (e) => { draft.dialect = e.target.value; drawFields(); } },
+          TYPES.map(([key, text]) => h("option", { value: key, selected: key === draft.dialect }, text))))]
         : [field("Database type", h("select", { id: "c-dialect", onchange: (e) => { draft.dialect = e.target.value; drawFields(); } },
           TYPES.map(([key, text]) => h("option", { value: key, selected: key === draft.dialect }, text)))),
         sqlite
@@ -70,8 +76,8 @@ function form(profile) {
   }
 
   const payload = () => {
-    const variable = draft.mode ? draft.mode === "variable" : Boolean(draft.url_env);
-    return { ...draft, url_env: variable ? draft.url_env || "DATABASE_URL" : "" };
+    if (mode() === "file" && !draft.file?.trim()) throw { message: "Enter the path of the script." };
+    return { ...draft, file: mode() === "file" ? draft.file : "", url_env: mode() === "variable" ? draft.url_env || "DATABASE_URL" : "" };
   };
 
   const act = (text, kind, work) => {
@@ -108,7 +114,7 @@ function form(profile) {
         const result = await api("connections/test", payload());
         schemas = result.schemas;
         drawFields();
-        swap(output, note("ok", `Connected to ${result.description} (server ${result.version}).`),
+        swap(output, note("ok", mode() === "file" ? `Read ${result.description}.` : `Connected to ${result.description} (server ${result.version}).`),
           result.production_signs.length > 0 && note("warn", `SchemaViz will not write to this database: ${result.production_signs.join("; ")}.`));
       }),
       act("Save", "", async () => { const stored = await save(); go(`connections/${stored.id}`); swap(output, note("ok", "Saved.")); }),
