@@ -18,6 +18,7 @@ The package is typed. Close the object, or use `with`.
 | --- | --- |
 | `SchemaViz(url=None, config=None, *, schema=None, registry=None)` | `config` is a dictionary, a path to a YAML file, or a `Config` |
 | `SchemaViz.from_env(variable="DATABASE_URL", config=None, ...)` | the same, with the URL from a variable |
+| `SchemaViz.from_file(path, config=None, *, dialect=None, ...)` | reads an [SQL script](schema-files.md) instead of a database |
 | `inspect()` | reads the schema again and returns a `DatabaseSchema` |
 | `schema` | the schema, read once |
 | `plan()` | the `Plan`: `order`, `tables`, `issues`, `errors`, `total_rows` |

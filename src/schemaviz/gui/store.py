@@ -19,7 +19,7 @@ from ..adapters.factory import ADAPTERS
 from ..errors import ConfigError
 
 MAX_ACTIVITY = 50
-_FIELDS = ("name", "dialect", "host", "port", "database", "username", "schema", "url_env")
+_FIELDS = ("name", "dialect", "host", "port", "database", "username", "schema", "url_env", "file")
 
 
 def home() -> Path:
@@ -38,7 +38,12 @@ def home() -> Path:
 def clean_profile(data: dict[str, Any]) -> dict[str, Any]:
     """Validate a profile and drop everything that must not be stored."""
     profile = {k: str(data.get(k) or "").strip() for k in _FIELDS}
-    if not profile["url_env"]:
+    if profile["file"]:
+        # A script instead of a database. An empty dialect is found in the text.
+        if profile["dialect"] and profile["dialect"] not in ADAPTERS:
+            raise ConfigError("Choose a database type.")
+        profile.update(dict.fromkeys(("host", "port", "database", "username", "url_env"), ""))
+    elif not profile["url_env"]:
         if profile["dialect"] not in ADAPTERS:
             raise ConfigError("Choose a database type.")
         if not profile["database"]:
@@ -47,7 +52,10 @@ def clean_profile(data: dict[str, Any]) -> dict[str, Any]:
         if profile["port"] and not profile["port"].isdigit():
             raise ConfigError("The port must be a number.")
     profile["name"] = (
-        profile["name"] or profile["url_env"] or Path(profile["database"]).name or "Connection"
+        profile["name"]
+        or profile["url_env"]
+        or Path(profile["file"] or profile["database"]).name
+        or "Connection"
     )
     profile["id"] = str(data.get("id") or uuid.uuid4().hex[:12])
     return profile

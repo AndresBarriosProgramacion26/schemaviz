@@ -6,6 +6,23 @@ seed produces; such changes are always listed here.
 
 ## [Unreleased]
 
+### Added
+
+- Schema files: `inspect`, `init`, `plan`, `preview` and `generate` can read an SQL script with
+  `--schema-file` instead of a database. Also in the interface, in `schemaviz.yaml` and in Python with
+  `SchemaViz.from_file`.
+
+### Changed
+
+- The interface shows *Export files* as the main action when there is no database to insert into.
+
+### Fixed
+
+- PostgreSQL: the size and all constraints of a domain are respected. Before, text could be too long and
+  values could break the rule of the domain, so the same seed gives other data for such columns.
+- SQLite: references that write the name of a table or column in another case are found. Before,
+  inspection could stop with "Table not found".
+
 ## [0.2.0] - 2026-12-23
 
 The same settings and seed still produce the same data as in 0.1.0.

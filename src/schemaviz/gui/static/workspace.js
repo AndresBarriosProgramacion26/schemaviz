@@ -34,6 +34,8 @@ const print = (value) => (Array.isArray(value) ? value.join(", ") : value ?? "")
 export function workspace(root) {
   const { tables } = app.schema;
   const specs = new Map(app.generators.generators.map((g) => [g.name, g]));
+  // A schema file has no rows to reuse, and nothing can be inserted into it.
+  const fromFile = app.state.connection.file;
   let settings = load();
   let plan = null, problem = null, preview = null, previewError = null, previewStale = true;
   let current = tables[0]?.name, tab = "preview", version = 0, timer = 0, alive = true, filter = "", forced = false;
@@ -122,8 +124,8 @@ export function workspace(root) {
       field("Dates to", input("end", { type: "date" }), { class: "half" }),
       field("Batch size", input("batch_size", { type: "number", min: "1", max: "100000", step: "1" }), { help: "Rows that are written at a time" })),
       h("div", { class: "group" }, h("button", { class: "btn", type: "button", id: "b-config", onclick: configuration }, "Configuration"),
-      h("button", { class: "btn", type: "button", id: "b-export", disabled: !ready, onclick: exportFiles }, "Export files"),
-      h("button", { class: "btn primary", type: "button", id: "b-insert", disabled: !ready, onclick: insert }, "Insert into database")));
+      h("button", { class: `btn ${fromFile ? "primary" : ""}`, type: "button", id: "b-export", disabled: !ready, onclick: exportFiles }, "Export files"),
+      !fromFile && h("button", { class: "btn primary", type: "button", id: "b-insert", disabled: !ready, onclick: insert }, "Insert into database")));
   }
 
   // -- tables ------------------------------------------------------------------
@@ -178,7 +180,7 @@ export function workspace(root) {
       if (e.target.checked) rule(current).use_existing = true; else delete rule(current).use_existing;
       changed();
     } }), "Use the rows that are already in this table");
-    patch(cols, h("div", { class: "head row spread" }, h("h2", { class: "mono" }, current), mode),
+    patch(cols, h("div", { class: "head row spread" }, h("h2", { class: "mono" }, current), !fromFile && mode),
       existing ? h("p", { class: "muted head" }, "Other tables will reference existing rows. SchemaViz reads the key columns of this table.")
         : !planned && !problem ? h("p", { class: "muted head" }, "This table is not selected.")
           : h("table", { class: "data" },

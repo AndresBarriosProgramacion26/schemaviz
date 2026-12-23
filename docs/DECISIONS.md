@@ -51,3 +51,10 @@ five servers; 500 was slower than single rows on SQL Server.
 
 **16. The product name stays SchemaViz**, as the owner decided. The risk of confusion is documented for the owner in the
 [competitive analysis](COMPETITIVE_ANALYSIS.md#name).
+
+**17. Schema files are read by our own small parser.** General SQL parsers rewrite expressions or fall
+back to raw text for the statements that matter here, and running the script would execute whatever is
+in it. The risk of our own parser is a wrong reading, so the tests compare it with real servers.
+
+**18. The dialect of a schema file is never guessed.** `TIMESTAMP`, `BIT` and `TINYINT(1)` mean different
+things in different databases, and a wrong choice gives data that does not load.

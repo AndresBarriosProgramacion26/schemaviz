@@ -22,6 +22,7 @@ from .core.generators import registry
 from .core.graph import to_mermaid
 from .core.planner import Plan
 from .core.validate import Report
+from .ddl import DIALECTS
 from .errors import ConfigError, SchemaVizError
 from .export import FORMATS, dataset_metadata, plain
 from .safety import require_writable
@@ -43,6 +44,14 @@ UrlOption = Annotated[
 ]
 UrlEnvOption = Annotated[
     str | None, typer.Option("--url-env", help="Environment variable that holds the URL.")
+]
+SchemaFileOption = Annotated[
+    Path | None,
+    typer.Option("--schema-file", help="SQL script with CREATE TABLE, instead of a database."),
+]
+DialectOption = Annotated[
+    str | None,
+    typer.Option("--dialect", help=f"Database the script is for: {', '.join(DIALECTS)}."),
 ]
 ConfigOption = Annotated[
     Path | None, typer.Option("--config", "-c", help=f"Configuration file [{DEFAULT_CONFIG_NAME}].")
@@ -102,13 +111,29 @@ def _open(
     rows: int | None = None,
     tables: list[str] | None = None,
     plugins: list[str] | None = None,
+    schema_file: Path | None = None,
+    dialect: str | None = None,
+    database: bool = False,
 ) -> SchemaViz:
+    if schema_file and (url or url_env):
+        raise ConfigError("Pass --schema-file or a URL, not both.")
+    if dialect and (url or url_env):
+        raise ConfigError("--dialect describes a schema file. A URL names its own.")
     settings = _config(config)
     if profile:
         settings = settings.with_profile(profile)
     data = settings.model_dump(by_alias=True)
     if url_env:
         data["database"].update(url_env=url_env, url=None)
+    if schema_file:
+        data["database"].update(file=str(schema_file), dialect=dialect, url=None)
+    elif database or url or url_env:
+        # These need rows, so a schema file in the configuration does not count.
+        data["database"].update(file=None, dialect=None)
+    elif dialect:
+        if not data["database"]["file"]:
+            raise ConfigError("--dialect describes a schema file. A URL names its own.")
+        data["database"]["dialect"] = dialect
     if seed is not None:
         data["generation"]["seed"] = seed
     if rows is not None:
@@ -195,7 +220,7 @@ def connect(
     schema: SchemaOption = None,
 ) -> None:
     """Test a connection and show whether SchemaViz may write to it."""
-    with _open(url, url_env, config, schema) as viz:
+    with _open(url, url_env, config, schema, database=True) as viz:
         version = viz.adapter.server_version()
         out.print(f"[green]Connected[/green] {escape(viz.target.describe())} (server {version})")
         try:
@@ -212,6 +237,8 @@ def connect(
 def inspect(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
     config: ConfigOption = None,
     schema: SchemaOption = None,
     columns: Annotated[bool, typer.Option("--columns", help="List every column.")] = False,
@@ -221,7 +248,7 @@ def inspect(
     as_json: JsonOption = False,
 ) -> None:
     """Show tables, constraints and relationships. Reads metadata only."""
-    with _open(url, url_env, config, schema) as viz:
+    with _open(url, url_env, config, schema, schema_file=schema_file, dialect=dialect) as viz:
         found = viz.schema
         if mermaid:
             typer.echo(to_mermaid(found), nl=False)
@@ -284,6 +311,8 @@ def inspect(
 def init(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
     schema: SchemaOption = None,
     path: Annotated[Path, typer.Option("--out", "-o", help="File to create.")] = Path(
         DEFAULT_CONFIG_NAME
@@ -293,10 +322,14 @@ def init(
     """Write a starter configuration based on the schema."""
     if path.exists() and not force:
         raise ConfigError(f"{path} already exists.", suggestion="Pass --force to replace it.")
+    if schema_file and (url or url_env):
+        raise ConfigError("Pass --schema-file or a URL, not both.")
     start = parse_config({"database": {"url_env": url_env or "DATABASE_URL"}})
-    with SchemaViz(url, start, schema=schema) as viz:
+    with SchemaViz(url, start, schema=schema, schema_file=schema_file, dialect=dialect) as viz:
         plan = viz.plan()
         database: dict[str, Any] = {"url_env": url_env or "DATABASE_URL"}
+        if schema_file:
+            database = {"file": schema_file.as_posix(), "dialect": viz.schema.dialect}
         if url:
             try:
                 parse_config({"database": {"url": url}})
@@ -335,6 +368,8 @@ def init(
 def plan(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
     config: ConfigOption = None,
     schema: SchemaOption = None,
     profile: ProfileOption = None,
@@ -346,8 +381,16 @@ def plan(
     as_json: JsonOption = False,
 ) -> None:
     """Show what would be generated, in which order, and what needs attention."""
-    options = {"profile": profile, "seed": seed, "rows": rows, "tables": table, "plugins": plugin}
-    with _open(url, url_env, config, schema, **options) as viz:  # type: ignore[arg-type]
+    options: dict[str, Any] = {
+        "profile": profile,
+        "seed": seed,
+        "rows": rows,
+        "tables": table,
+        "plugins": plugin,
+        "schema_file": schema_file,
+        "dialect": dialect,
+    }
+    with _open(url, url_env, config, schema, **options) as viz:
         found = viz.plan()
         if as_json:
             from dataclasses import asdict
@@ -392,6 +435,8 @@ def plan(
 def preview(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
     config: ConfigOption = None,
     schema: SchemaOption = None,
     profile: ProfileOption = None,
@@ -403,8 +448,16 @@ def preview(
     as_json: JsonOption = False,
 ) -> None:
     """Show sample rows without writing anything."""
-    options = {"profile": profile, "seed": seed, "rows": rows, "tables": table, "plugins": plugin}
-    with _open(url, url_env, config, schema, **options) as viz:  # type: ignore[arg-type]
+    options: dict[str, Any] = {
+        "profile": profile,
+        "seed": seed,
+        "rows": rows,
+        "tables": table,
+        "plugins": plugin,
+        "schema_file": schema_file,
+        "dialect": dialect,
+    }
+    with _open(url, url_env, config, schema, **options) as viz:
         samples = viz.preview(limit)
         if as_json:
             data = {
@@ -431,6 +484,8 @@ def preview(
 def generate(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
     config: ConfigOption = None,
     schema: SchemaOption = None,
     profile: ProfileOption = None,
@@ -447,8 +502,16 @@ def generate(
     overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace earlier output.")] = False,
 ) -> None:
     """Write a validated dataset to files. The database is not changed."""
-    options = {"profile": profile, "seed": seed, "rows": rows, "tables": table, "plugins": plugin}
-    with _open(url, url_env, config, schema, **options) as viz:  # type: ignore[arg-type]
+    options: dict[str, Any] = {
+        "profile": profile,
+        "seed": seed,
+        "rows": rows,
+        "tables": table,
+        "plugins": plugin,
+        "schema_file": schema_file,
+        "dialect": dialect,
+    }
+    with _open(url, url_env, config, schema, **options) as viz:
         with _progress() as bar:
             report = viz.generate(
                 out_dir, format=format_, overwrite=overwrite, progress=_tracked(viz.plan(), bar)
@@ -479,8 +542,14 @@ def apply(
     ] = None,
 ) -> None:
     """Insert a dataset into a development or test database, in one transaction."""
-    options = {"profile": profile, "seed": seed, "rows": rows, "tables": table, "plugins": plugin}
-    with _open(url, url_env, config, schema, **options) as viz:  # type: ignore[arg-type]
+    options: dict[str, Any] = {
+        "profile": profile,
+        "seed": seed,
+        "rows": rows,
+        "tables": table,
+        "plugins": plugin,
+    }
+    with _open(url, url_env, config, schema, database=True, **options) as viz:
         viz.config.safety.allowed_hosts.extend(allow_host or [])
         require_writable(viz.assess(), viz.target)
         found = viz.plan()
@@ -528,7 +597,7 @@ def verify(
         if not count.isdigit():
             raise ConfigError(f"Invalid --expect '{item}'.", suggestion="Use TABLE=COUNT.")
         expected[name] = int(count)
-    with _open(url, url_env, config, schema) as viz:
+    with _open(url, url_env, config, schema, database=True) as viz:
         for name in expected:
             if name not in viz.schema.tables:
                 raise ConfigError(f"Unknown table '{name}' in --expect.")

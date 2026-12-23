@@ -10,6 +10,8 @@ database:
   url_env: DATABASE_URL        # variable that holds the URL
   # url: sqlite:///./dev.db    # allowed only without a password
   # schema: public
+  # file: db/schema.sql      # read an SQL script instead, see schema-files.md
+  # dialect: postgresql      # the database that the script is written for
 
 generation:
   seed: 42

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.browser
+EXAMPLES = Path(__file__).parents[2] / "examples"
 
 
 @pytest.fixture
@@ -138,7 +140,7 @@ def test_schema_and_diagram(page, shop) -> None:
 
 
 def test_paste_an_address_and_see_the_diagram(page, shop, tmp_path) -> None:
-    address = page.get_by_label("Database URL or SQLite file")
+    address = page.get_by_label("Database URL, SQLite file or SQL script")
     address.fill("missing.db")
     page.get_by_role("button", name="Connect", exact=True).click()
     page.get_by_text("SQLite file not found").wait_for()
@@ -160,6 +162,31 @@ def test_paste_an_address_and_see_the_diagram(page, shop, tmp_path) -> None:
     assert page.locator(".node").count() == 2
     panel.get_by_role("button", name="Close the details").click()
     assert page.locator(".node").count() == 8
+
+
+def test_an_sql_script_instead_of_a_database(page, tmp_path) -> None:
+    script = tmp_path / "schema.sql"
+    script.write_text((EXAMPLES / "shop.sql").read_text(encoding="utf-8"), encoding="utf-8")
+    page.get_by_label("Database URL, SQLite file or SQL script").fill("schema.sql")
+    page.get_by_role("button", name="Connect", exact=True).click()
+    page.get_by_text("not clear from this script").wait_for()
+    page.get_by_role("link", name="Add a connection step by step").click()
+    page.get_by_text("Read an SQL script").click()
+    page.locator("#c-script").fill("schema.sql")
+    page.get_by_label("Written for").select_option("postgresql")
+    page.get_by_role("button", name="Test connection").click()
+    page.get_by_text("Read postgresql").wait_for()
+    page.get_by_role("button", name="Save and connect").click()
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("table", name="Preview of employees").wait_for()
+    assert page.get_by_role("button", name="Insert into database").count() == 0
+    page.get_by_role("button", name="Export files").click()
+    page.get_by_role("button", name="Export 800 rows").click()
+    page.get_by_text("Wrote 800 rows").wait_for()
+    page.reload()
+    page.get_by_role("link", name="Overview").click()
+    page.get_by_text("schema file").first.wait_for()
+    assert page.get_by_role("button", name="Verify constraints").count() == 0
 
 
 def test_example_database(page) -> None:

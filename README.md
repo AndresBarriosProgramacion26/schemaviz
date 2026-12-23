@@ -64,6 +64,14 @@ schemaviz apply --confirm shop_dev.db      # insert, in one transaction
 schemaviz verify                           # check every constraint in the database
 ```
 
+**Without a database** (from version 0.3)
+
+```bash
+schemaviz generate --schema-file schema.sql --format csv
+```
+
+The script can be your migrations or a dump. See [schema files](docs/schema-files.md).
+
 **In Python**
 
 ```python

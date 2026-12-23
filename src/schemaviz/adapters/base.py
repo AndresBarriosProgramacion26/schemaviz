@@ -80,6 +80,9 @@ class Adapter:
         #: Reflected types that a logical kind cannot describe, such as a native enum.
         self._native_types: dict[tuple[str, str], Any] = {}
 
+    def require_connection(self) -> None:
+        """Raise when there is no database to read rows from or write to."""
+
     # -- connections ---------------------------------------------------------
     @property
     def target(self) -> Target:
@@ -298,9 +301,6 @@ class Adapter:
         type_name = self._type_name(connection, type_)
         nullable = bool(raw.get("nullable", True)) and raw["name"] not in primary
         if type(type_).__name__ == "DOMAIN":
-            for item in getattr(type_, "constraints", None) or []:
-                text = re.sub(r"\bVALUE\b", f'"{raw["name"]}"', item["check"])
-                checks.append(Check(text, item.get("name")))
             nullable = nullable and not getattr(type_, "not_null", False)
             type_ = type_.data_type
         if type(type_).__name__ in {"MONEY", "SMALLMONEY"}:
