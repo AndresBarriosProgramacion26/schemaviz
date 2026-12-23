@@ -6,9 +6,9 @@ seed produces; such changes are always listed here.
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-23
 
-First version. Not published yet.
+First version.
 
 ### Added
 

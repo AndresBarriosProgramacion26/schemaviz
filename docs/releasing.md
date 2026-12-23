@@ -16,19 +16,23 @@ Versions follow [Semantic Versioning](https://semver.org/).
    wheel and the source archive, installs the wheel, and creates a **draft** GitHub release.
    You can rehearse this without a tag: run the *Release* workflow by hand. It does everything except
    creating the release.
-5. The owner reviews the draft and publishes it.
+5. The owner reviews the draft and publishes it. That starts the publish workflow, which uploads the
+   same files to PyPI.
 
-Publishing to PyPI is deliberately not automated. It needs the owner's explicit approval each time.
-When it is approved, configure [trusted publishing](https://docs.pypi.org/trusted-publishers/) and
-add a job with a protected environment, instead of storing a token.
+Nothing reaches PyPI until the owner publishes a draft.
 
-## Before the first public release
+## PyPI setup, once
 
-- [x] The owner decided to keep the name, knowing [the naming findings](COMPETITIVE_ANALYSIS.md#name).
-- [ ] The owner decides about the personal email address in the history. It is in the first commits
-      and in merge commits made on GitHub. To stop adding it, enable "Keep my email addresses private"
-      in the GitHub email settings; removing it needs a rewrite of the history.
-- [ ] The owner approves making the repository public.
-- [ ] The owner approves the PyPI upload.
-- [ ] Private vulnerability reporting is enabled in the repository settings.
-- [ ] Installation instructions no longer say "from a checkout".
+The upload uses [trusted publishing](https://docs.pypi.org/trusted-publishers/): PyPI accepts files from
+this workflow and no token is stored. For the first upload, sign in to PyPI and add a *pending
+publisher* under *Your account → Publishing*:
+
+| Field | Value |
+| --- | --- |
+| PyPI project name | `schemaviz` |
+| Owner | `Chrisyesaya` |
+| Repository name | `schemaviz` |
+| Workflow name | `publish.yml` |
+| Environment name | `pypi` |
+
+If an upload fails, fix the cause and run the failed job again. A version can be uploaded only once.

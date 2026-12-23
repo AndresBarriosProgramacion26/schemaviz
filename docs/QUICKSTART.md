@@ -4,23 +4,20 @@ Five minutes from an empty database to verified test data. You need Python 3.10 
 
 ## 1. Install
 
-SchemaViz is not on PyPI yet, so install it from a checkout:
-
 ```bash
-git clone https://github.com/Chrisyesaya/schemaviz
-cd schemaviz
-pip install .
+pip install schemaviz
 ```
 
-For a server database, add its driver, for example `pip install ".[postgres]"`. See
+For a server database, add its driver, for example `pip install "schemaviz[postgres]"`. See
 [installation](installation.md).
 
 ## 2. Get a database
 
-Use your own development database, or create the example shop:
+Use your own development database, or download [examples/shop.sql](../examples/shop.sql) and create the
+example shop:
 
 ```bash
-python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('examples/shop.sql').read())"
+python -c "import sqlite3; sqlite3.connect('shop_dev.db').executescript(open('shop.sql').read())"
 ```
 
 ```bash
