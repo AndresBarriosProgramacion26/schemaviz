@@ -26,6 +26,8 @@ seed produces; such changes are always listed here.
 
 - PostgreSQL: the size and all constraints of a domain are respected. Before, text could be too long and
   values could break the rule of the domain, so the same seed gives other data for such columns.
+- Interface: the insert and export dialogs wait for the latest change, so the number of rows they show is
+  the number that is written.
 - SQLite: references that write the name of a table or column in another case are found. Before,
   inspection could stop with "Table not found".
 

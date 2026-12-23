@@ -38,7 +38,7 @@ export function workspace(root) {
   // A schema file has no rows to reuse, and nothing can be inserted into it.
   const fromFile = app.state.connection.file;
   let settings = load();
-  let plan = null, problem = null, preview = null, previewError = null, previewStale = true;
+  let plan = null, problem = null, outdated = true, preview = null, previewError = null, previewStale = true;
   let distribution = null, distributionError = null, distributionStale = true, measuring = false;
   let current = tables[0]?.name, tab = "preview", version = 0, timer = 0, alive = true, filter = "", forced = false;
 
@@ -67,6 +67,7 @@ export function workspace(root) {
     localStorage.setItem(`sv:settings:${app.state.connection.profile}`, JSON.stringify(settings));
     previewStale = true;
     distributionStale = true;
+    outdated = true;
     clearTimeout(timer);
     timer = setTimeout(update, delay);
   }
@@ -82,6 +83,7 @@ export function workspace(root) {
       if (mine !== version || !alive) return;
       problem = error;
     }
+    outdated = false;
     // Show a problem, and return to the preview once it is solved.
     if (problem || !plan.ok) { if (tab === "preview") { tab = "plan"; forced = true; } } else if (forced) { tab = "preview"; forced = false; }
     drawTables(); drawColumns(); drawOutput(); drawBar();
@@ -334,7 +336,14 @@ export function workspace(root) {
     return found.length > 0 && h("div", { class: "note warn" }, h("ul", null, found.map((i) => h("li", null, h("code", null, i.table), ` ${i.message}`))));
   };
 
-  function exportFiles() {
+  /** A dialog must show the counts of the latest change, even when it is opened right after it. */
+  async function settled() {
+    while (outdated && alive) await new Promise((resolve) => { setTimeout(resolve, 20); });
+    return alive && !problem && plan.ok;
+  }
+
+  async function exportFiles() {
+    if (!(await settled())) return;
     const view = dialog("Export files");
     const choice = { format: "json", folder: "schemaviz-data", overwrite: false, distribution: true };
     const message = h("div");
@@ -354,7 +363,8 @@ export function workspace(root) {
       warnings(), message, h("div", { class: "actions" }, start));
   }
 
-  function insert() {
+  async function insert() {
+    if (!(await settled())) return;
     const c = app.state.connection;
     const view = dialog("Insert into database");
     if (c.production_signs.length) {
