@@ -6,6 +6,10 @@ seed produces; such changes are always listed here.
 
 ## [Unreleased]
 
+### Added
+
+- `schemaviz generators --json` lists parameters and required fields for scripts.
+
 ## [0.1.0] - 2026-12-23
 
 First version.
