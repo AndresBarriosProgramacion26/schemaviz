@@ -11,7 +11,7 @@ SchemaViz is a test data generator; its diagram exists to help you understand a 
 
 ![The generation workspace with column rules and a live preview](docs/images/gui-generate.png)
 
-> **Status: alpha.** 0.1.0 is the first release. See [supported databases](#supported-databases) and
+> **Status: alpha.** See [supported databases](#supported-databases) and
 > [known limitations](docs/limitations.md).
 
 ## Why use it

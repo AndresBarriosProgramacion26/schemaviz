@@ -5,7 +5,11 @@
 Core engine, five database adapters, CLI, Python SDK, local graphical interface, exports,
 transactional bulk insert, verification.
 
-## Next: 0.2
+## Done: 0.2.0
+
+A more readable interface, also on phones, and `schemaviz generators --json`.
+
+## Next: 0.3
 
 - Schema files as input (`CREATE TABLE`), for projects without a running database
 - Arrays and intervals
@@ -25,4 +29,3 @@ transactional bulk insert, verification.
 - Recognize more column names in `core/infer.py`, for example `iban` or `timezone`
 - Localized product names and categories
 - Support `POSITION`, `ROUND` or `CONCAT` in CHECK constraints
-- Print `schemaviz generators` as JSON

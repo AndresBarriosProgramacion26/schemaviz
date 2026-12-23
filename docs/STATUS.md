@@ -4,8 +4,8 @@ Updated 2026-12-23. Read this first when you resume work.
 
 ## State
 
-[0.1.0](https://pypi.org/project/schemaviz/0.1.0/) is on PyPI, with the same files as the
-[GitHub release](https://github.com/Chrisyesaya/schemaviz/releases/tag/v0.1.0) and signed provenance.
+Releases are on [PyPI](https://pypi.org/project/schemaviz/), with the same files as the
+[GitHub releases](https://github.com/Chrisyesaya/schemaviz/releases) and signed provenance.
 
 - Command line, Python SDK and graphical interface work and share one engine.
 - CI covers Python 3.10 to 3.14 on Linux, 3.12 on Windows and macOS, real PostgreSQL 14 and 17,

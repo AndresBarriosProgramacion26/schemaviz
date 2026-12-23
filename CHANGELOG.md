@@ -6,10 +6,15 @@ seed produces; such changes are always listed here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+The same settings and seed still produce the same data as in 0.1.0.
+
 ### Added
 
 - `schemaviz generators --json` lists parameters and required fields for scripts.
 - Interface: the border between the column rules and the preview can be moved.
+- Python 3.14 is listed as supported.
 
 ### Changed
 
@@ -22,6 +27,7 @@ seed produces; such changes are always listed here.
 ### Fixed
 
 - Interface: double-clicking a table in the diagram opens its details.
+- Interface: long paths stay inside the connection form on small screens.
 - Interface: closing the page during a request no longer prints a traceback in the terminal.
 
 ## [0.1.0] - 2026-12-23
