@@ -32,6 +32,7 @@ detail, or standalone.
 - **Find a table** by typing part of its name.
 - **Columns shown** switches between all columns, only keys, and only names. Schemas with more than 40
   tables start with keys, and those with more than 12 get a small map to move around in.
+- **Double-click** a table to open all its details.
 - **Drag** tables to where you want them. Your browser remembers the positions; *Arrange* restores the
   automatic layout.
 - **Save as** a PNG or SVG image, or as Mermaid text for a README.
@@ -55,8 +56,11 @@ constraints or limitations.
 
 1. Choose tables and row counts. *needed* marks a table that another one requires.
 2. Select a table and change how its columns are filled. *Because of* explains each choice.
-3. Watch the preview. It shows the first rows of the real dataset. *Plan* lists problems and fixes.
+3. Watch the preview of that table. It shows the first rows of the real dataset. *Plan* lists problems
+   and fixes. Drag the border above the preview to give it more or less room.
 4. *Export files*, or *Insert into database*, which asks you to type the name of the database.
+
+The menu next to the seed holds the locale, the range of dates and the batch size.
 
 Settings are kept in your browser for each connection. *Configuration* shows them as YAML for
 `schemaviz.yaml`, and accepts YAML in return.

@@ -29,9 +29,9 @@ export function diagram(root, [focus]) {
 
   const panel = h("aside", { class: "inspector", "aria-label": "Selected table", hidden: true });
   const erd = createDiagram(tables, { columns: memory.columns, stored: data, onmove, selected: byName.has(focus) ? focus : null,
-    onselect: () => { if (related && !erd.selected) showRelated(false); drawPanel(); }, onopen: (name) => go(`schema/${encodeURIComponent(name)}`) });
+    onselect: () => { if (related && !erd.selected) showRelated(false); drawPanel(280); }, onopen: (name) => go(`schema/${encodeURIComponent(name)}`) });
 
-  const family = (name) => new Set([name, ...byName.get(name).foreign_keys.map((fk) => fk.table),
+  const family = (name) => new Set([name, ...byName.get(name).foreign_keys.map((fk) => fk.table).filter((n) => byName.has(n)),
     ...tables.filter((t) => t.foreign_keys.some((fk) => fk.table === name)).map((t) => t.name)]);
   function showRelated(on) { related = on; erd.only(on ? family(erd.selected) : null); drawPanel(); if (!on && erd.selected) erd.center(erd.selected); }
   function visit(name) {
@@ -40,13 +40,17 @@ export function diagram(root, [focus]) {
     drawPanel();
   }
 
-  function drawPanel() {
+  let later = 0;
+  /** The view waits for a possible second click, so that a double click meets the same table. */
+  function drawPanel(delay = 0) {
     const t = byName.get(erd.selected);
     const opened = panel.hidden === Boolean(t);
     panel.hidden = !t;
     // On a narrow screen the panel lies at the bottom instead.
     erd.inset.right = t && innerWidth > 860 ? 336 : 30;
-    if (opened) erd.reveal();
+    const reveal = () => erd.reveal(erd.selected && family(erd.selected));
+    clearTimeout(later);
+    if (opened && delay && t) later = setTimeout(reveal, delay); else if (opened) reveal();
     if (!t) return;
     const link = (name) => (byName.has(name) ? h("button", { class: "linkish mono", type: "button", onclick: () => visit(name) }, name) : h("code", null, name));
     const incoming = tables.flatMap((o) => o.foreign_keys.filter((fk) => fk.table === t.name).map((fk) => [o.name, fk]));
@@ -97,14 +101,19 @@ export function diagram(root, [focus]) {
           h("option", { value: "" }, "Save as…"), [["png", "PNG image"], ["svg", "SVG image"], ["mermaid", "Mermaid text"]].map(([key, text]) => h("option", { value: key }, text))),
         h("button", { class: "btn", type: "button", title: "Forget manual positions", onclick: () => erd.reset() }, "Arrange"),
         h("a", { class: "btn primary", href: "#/generate" }, "Generate data"))),
-    h("div", { class: "stage" }, erd.element, legend(tables),
+    h("div", { class: "stage" }, erd.element, h("div", { class: "dock" },
       h("div", { class: "zoom", role: "group", "aria-label": "Zoom" },
         h("button", { class: "btn", type: "button", "aria-label": "Zoom in", onclick: () => erd.zoom(1.25) }, icon("plus")),
         h("button", { class: "btn", type: "button", "aria-label": "Zoom out", onclick: () => erd.zoom(1 / 1.25) }, icon("minus")),
         h("button", { class: "btn", type: "button", "aria-label": "Fit everything", title: "Fit everything", onclick: erd.fit }, icon("fit"))),
+      legend(tables)),
       tables.length > 12 && minimap(erd), panel)));
   erd.fit();
   drawPanel();
   if (erd.selected) erd.center(erd.selected);
-  return erd.destroy;
+  else if (innerWidth <= 860 && erd.view.k < 0.5) {
+    // Everything at once is unreadable on a phone: start at the table with the most relationships.
+    erd.center(tables.reduce((a, b) => (family(b.name).size > family(a.name).size ? b : a)).name);
+  }
+  return () => { clearTimeout(later); erd.destroy(); };
 }

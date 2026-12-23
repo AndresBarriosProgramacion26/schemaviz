@@ -70,6 +70,11 @@ class GuiServer(ThreadingHTTPServer):
             "jobs/cancel": s.cancel_job,
         }
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """A page that was closed or reloaded during a request is not a problem."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
     @property
     def port(self) -> int:
         return int(self.server_address[1])

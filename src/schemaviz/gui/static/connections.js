@@ -1,4 +1,4 @@
-import { api, failure, field, h, note, swap } from "./ui.js";
+import { api, dialog, failure, field, h, note, swap } from "./ui.js";
 import { app, drawShell, go, refresh } from "./app.js";
 
 const TYPES = [["sqlite", "SQLite", ""], ["postgresql", "PostgreSQL", "5432"], ["mysql", "MySQL", "3306"],
@@ -16,9 +16,19 @@ export function connections(root, [selected]) {
       h("div", { class: "list" },
         profiles.length ? profiles.map((p) => h("button", { class: "item", type: "button",
           "aria-current": p === current ? "true" : null, onclick: () => go(`connections/${p.id}`) },
-        h("span", null, p.name), h("small", null, connection?.profile === p.id ? "connected" : p.url_env ? "variable" : label(p.dialect))))
+        h("span", null, p.name), h("small", { class: connection?.profile === p.id ? "live" : "" }, connection?.profile === p.id ? "connected" : p.url_env ? "variable" : label(p.dialect))))
           : h("p", { class: "muted note" }, "Saved connections appear here."))),
     h("div", { class: "detail" }, form(current))));
+}
+
+function confirmDelete(name) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const view = dialog("Delete this connection?", () => resolve(answer));
+    swap(view.body, h("p", null, `“${name}” is removed from the saved connections. The database is not touched.`),
+      h("div", { class: "actions" }, h("button", { class: "btn", type: "button", onclick: view.close }, "Keep"),
+        h("button", { class: "btn danger", type: "button", onclick: () => { answer = true; view.close(); } }, "Delete connection")));
+  });
 }
 
 function form(profile) {
@@ -36,7 +46,7 @@ function form(profile) {
     const sqlite = draft.dialect === "sqlite";
     swap(fields,
       field("Name", input("name", { placeholder: "Shop, development" })),
-      h("div", { class: "row", role: "radiogroup", "aria-label": "How to connect" },
+      h("div", { class: "seg", role: "radiogroup", "aria-label": "How to connect" },
         [["details", "Enter details"], ["variable", "Read an environment variable"]].map(([mode, text]) =>
           h("label", { class: "check" }, h("input", { type: "radio", name: "mode", id: `c-${mode}`, checked: variable === (mode === "variable"),
             onchange: () => { draft.mode = mode; drawFields(); } }), text))),
@@ -104,7 +114,8 @@ function form(profile) {
       act("Save", "", async () => { const stored = await save(); go(`connections/${stored.id}`); swap(output, note("ok", "Saved.")); }),
       isOpen && act("Disconnect", "", async () => { await api("disconnect"); await refresh(); drawShell(); go("connections/new"); go(`connections/${profile.id}`); }),
       profile && act("Delete", "quiet danger", async () => {
-        if (!confirm(`Delete the saved connection "${profile.name}"? The database is not touched.`)) { swap(output); return; }
+        swap(output);
+        if (!(await confirmDelete(profile.name))) return;
         await api("connections/delete", { id: profile.id });
         await refresh();
         drawShell();

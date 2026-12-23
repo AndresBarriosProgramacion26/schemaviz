@@ -4,6 +4,14 @@ import { arrange, edgeKey, height, HEAD, PAD, ROW, rounded, rowOffset, WIDTH } f
 
 const clip = (text, length) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
+// Widths of one character in the two sizes used for columns. A name may take the room of its type.
+const NAME = 7.45, TYPE = 6.35, FAR = 0.45;
+function fitRow(name, type) {
+  const space = WIDTH - 32 - 10 - 10;
+  const shortType = Math.max(7, Math.min(type.length, Math.floor((space - Math.min(name.length, 22) * NAME) / TYPE)));
+  return [clip(name, Math.floor((space - Math.min(type.length, shortType) * TYPE) / NAME)), clip(type, shortType)];
+}
+
 export const ROLES = {
   base: ["Referenced", "Other tables point here; it points nowhere"],
   core: ["Connected", "References others and is referenced"],
@@ -31,7 +39,7 @@ export function createDiagram(all, options = {}) {
   let positions, bends, moved = new Set(), lines = [], fitted = true;
   const view = { x: 0, y: 0, k: 1 };
   // Space that controls on top of the drawing need, so that nothing important hides behind them.
-  const inset = { left: 60, right: 30, top: 26, bottom: 60 };
+  const inset = { left: 30, right: 30, top: 26, bottom: 64 };
 
   const edges = s("g"), nodes = s("g"), world = s("g", null, edges, nodes);
   const dots = s("pattern", { id: "dots", width: 22, height: 22, patternUnits: "userSpaceOnUse" }, s("circle", { class: "dots", cx: 1.5, cy: 1.5, r: 1.1 }));
@@ -47,6 +55,8 @@ export function createDiagram(all, options = {}) {
   const watchers = [];
   function apply() {
     world.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.k})`);
+    // From far away only the names of the tables can be read, so they use the space.
+    world.classList.toggle("far", view.k < FAR);
     dots.setAttribute("patternTransform", `translate(${view.x} ${view.y}) scale(${Math.max(0.55, view.k)})`);
     for (const f of watchers) f();
   }
@@ -54,8 +64,8 @@ export function createDiagram(all, options = {}) {
     const { width, height: tall } = box();
     return { width: Math.max(80, width - inset.left - inset.right), tall: Math.max(80, tall - inset.top - inset.bottom), real: width > 0 && tall > 0 };
   };
-  function bounds() {
-    const placed = tables.map((t) => ({ ...positions.get(t.name), h: height(shown(t)) }));
+  function bounds(names) {
+    const placed = tables.filter((t) => !names || names.has(t.name)).map((t) => ({ ...positions.get(t.name), h: height(shown(t)) }));
     if (!placed.length) return { x: 0, y: 0, w: 1, h: 1 };
     const x = Math.min(...placed.map((p) => p.x)), y = Math.min(...placed.map((p) => p.y));
     return { x, y, w: Math.max(...placed.map((p) => p.x + WIDTH)) - x, h: Math.max(...placed.map((p) => p.y + p.h)) - y };
@@ -68,10 +78,11 @@ export function createDiagram(all, options = {}) {
     fitted = false;
     apply();
   }
-  function fit() {
-    const b = bounds(), { width, tall, real } = room();
+  /** Show everything, or only bring some tables into view without coming closer than now. */
+  function fit(names) {
+    const b = bounds(names), { width, tall, real } = room();
     if (!real) return;
-    view.k = Math.max(0.08, Math.min(1.1, width / b.w, tall / b.h));
+    view.k = Math.max(0.08, Math.min(names ? view.k : 1.1, width / b.w, tall / b.h));
     view.x = inset.left + (width - b.w * view.k) / 2 - b.x * view.k;
     view.y = inset.top + (tall - b.h * view.k) / 2 - b.y * view.k;
     fitted = true;
@@ -90,7 +101,7 @@ export function createDiagram(all, options = {}) {
   function route(t, fk) {
     const parent = byName.get(fk.table), a = positions.get(t.name), b = positions.get(parent.name);
     const y1 = a.y + rowOffset(shown(t), fk.columns[0]), y2 = b.y + rowOffset(shown(parent), fk.ref_columns[0]);
-    if (t === parent) return { d1: 1, d2: 1, points: [[a.x + WIDTH, y1], [a.x + WIDTH + 26, y1], [a.x + WIDTH + 26, y2], [a.x + WIDTH, y2]] };
+    if (t === parent) return { d1: 1, d2: 1, points: [[a.x + WIDTH, y1], [a.x + WIDTH + 19, y1], [a.x + WIDTH + 19, y2], [a.x + WIDTH, y2]] };
     const bend = !moved.has(t.name) && !moved.has(parent.name) && bends.get(edgeKey(t, fk));
     if (bend) {
       const childRight = a.x > b.x; // the child stands to the right of its parent
@@ -145,14 +156,14 @@ export function createDiagram(all, options = {}) {
     s("path", { class: "head", d: columns.length
       ? `M0 ${HEAD}V8a8 8 0 0 1 8 -8H${WIDTH - 8}a8 8 0 0 1 8 8V${HEAD}z`
       : `M0 8a8 8 0 0 1 8 -8H${WIDTH - 8}a8 8 0 0 1 8 8V${HEAD - 8}a8 8 0 0 1 -8 8H8a8 8 0 0 1 -8 -8z` }),
-    s("text", { class: "title", x: 12, y: 22 }, clip(t.name, 26)),
-    s("text", { class: "count", x: WIDTH - 12, y: 22, "text-anchor": "end" }, String(t.columns.length)),
+    s("text", { class: "title", x: 12, y: 24, "--far": `${Math.min(26, (WIDTH - 20) / (t.name.length * 0.62)).toFixed(1)}px` }, clip(t.name, 27)),
+    s("text", { class: "count", x: WIDTH - 10, y: 23, "text-anchor": "end" }, String(t.columns.length)),
     columns.map((c, i) => {
-      const top = HEAD + PAD + i * ROW, y = top + 15;
+      const top = HEAD + PAD + i * ROW, y = top + 16.5, type = c.type.toLowerCase().replaceAll(", ", ","), [label, short] = fitRow(c.name, type);
       return [lit.has(c.name) && s("rect", { class: "lit", x: 4, y: top, width: WIDTH - 8, height: ROW, rx: 4 }),
-        (c.primary || c.references.length > 0) && s("text", { class: c.primary ? "pk" : "fk", x: 12, y }, c.primary ? "PK" : "FK"),
-        s("text", { class: c.nullable ? "optional" : "", x: 36, y }, clip(c.name, 19)),
-        s("text", { class: "type", x: WIDTH - 12, y, "text-anchor": "end" }, clip(c.type.toLowerCase(), 12))];
+        (c.primary || c.references.length > 0) && s("text", { class: c.primary ? "pk" : "fk", x: 9, y: y - 0.5 }, c.primary ? "PK" : "FK"),
+        s("text", { class: c.nullable ? "optional" : "", x: 32, y }, label, s("title", null, `${c.name} ${type}`)),
+        s("text", { class: "type", x: WIDTH - 10, y, "text-anchor": "end" }, short, s("title", null, `${c.name} ${type}`))];
     }), s("title", null, t.name));
   }
 
@@ -189,6 +200,7 @@ export function createDiagram(all, options = {}) {
     for (const [name, p] of Object.entries(stored ?? {})) if (positions.has(name)) { positions.set(name, p); moved.add(name); }
   }
 
+  let last = {};
   // -- gestures: dragging a table moves it, dragging the background moves the view
   canvas.addEventListener("pointerdown", (down) => {
     if (down.button !== 0) return;
@@ -209,13 +221,16 @@ export function createDiagram(all, options = {}) {
       canvas.classList.remove("moving");
       if (dragged) { if (name && tables === all) options.onmove?.(mode, Object.fromEntries([...moved].map((n) => [n, positions.get(n)]))); return; }
       if (e.type === "pointercancel") return;
-      if (name) select(name); else if (selected) select(selected);
+      // A click draws the tables again, so the browser never reports a double click on one of them.
+      const twice = name && last.name === name && e.timeStamp - last.time < 400;
+      last = { name, time: e.timeStamp };
+      if (twice && options.onopen) options.onopen(name);
+      else if (name) select(name); else if (selected) select(selected);
     };
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
   });
-  canvas.addEventListener("dblclick", (e) => { const name = e.target.closest(".node")?.dataset.name; if (name) options.onopen?.(name); });
   // Hovering previews the relationships of a table while nothing is selected.
   const hover = (name) => { if (selected || hovered === name || canvas.classList.contains("moving")) return; hovered = name; draw(); };
   canvas.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse" && !e.buttons && tables.length <= 80) hover(e.target.closest(".node")?.dataset.name ?? null); });
@@ -245,15 +260,15 @@ export function createDiagram(all, options = {}) {
   draw();
   return {
     element: canvas, inset,
-    /** After the insets changed: fit again, or bring the selected table out from under a panel. */
-    reveal() {
-      if (fitted) { fit(); return; }
+    /** After the insets changed: show the given tables, or bring the selected one out from under a panel. */
+    reveal(names) {
+      if (fitted) { fit(names); return; }
       if (!selected) return;
       const p = positions.get(selected), { width } = box();
       const over = (p.x + WIDTH) * view.k + view.x - (width - inset.right);
       if (over > 0) { view.x -= over; apply(); }
     },
-    fit, zoom, center, bounds, view, apply,
+    fit: () => fit(), zoom, center, bounds, view, apply,
     get selected() { return selected; },
     tables: () => tables,
     place: (name) => ({ ...positions.get(name), w: WIDTH, h: height(shown(byName.get(name))) }),
@@ -271,14 +286,16 @@ export function createDiagram(all, options = {}) {
 
   /** A standalone copy of the drawing, with every style written into the elements. */
   function picture() {
+    world.classList.remove("far");
     const b = bounds(), copy = world.cloneNode(true);
     const styled = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "font-family", "font-size", "font-weight"];
     const from = [world, ...world.querySelectorAll("*")], to = [copy, ...copy.querySelectorAll("*")];
     from.forEach((element, i) => {
       const style = getComputedStyle(element);
       for (const name of styled) to[i].setAttribute(name, style.getPropertyValue(name));
-      for (const name of ["class", "tabindex", "role", "id", "aria-label", "aria-pressed", "data-name"]) to[i].removeAttribute(name);
+      for (const name of ["class", "tabindex", "role", "id", "style", "aria-label", "aria-pressed", "data-name"]) to[i].removeAttribute(name);
     });
+    apply();
     copy.removeAttribute("transform");
     const x = b.x - 60, y = b.y - 40, w = b.w + 120, tall = b.h + 80;
     const background = getComputedStyle(canvas).backgroundColor;

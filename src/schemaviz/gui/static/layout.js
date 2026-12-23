@@ -4,7 +4,7 @@
 // column gets a slot of its own there, so it runs between tables and never behind one. Lines that
 // start at the same key share one track.
 
-export const WIDTH = 252, HEAD = 34, ROW = 22, PAD = 6;
+export const WIDTH = 260, HEAD = 36, ROW = 24, PAD = 6;
 const GAP_Y = 30, SLOT = 14, TRACK = 11;
 
 export const height = (columns) => HEAD + (columns.length ? columns.length * ROW + PAD * 2 : 0);
@@ -117,8 +117,8 @@ export function arrange(tables, shown) {
   columns.forEach((_, i) => {
     xs.push(x);
     const names = [...tracks[i].entries()].sort((a, b) => start(a[1]) - start(b[1])).map(([name]) => name);
-    lanes.push(new Map(names.map((name, n) => [name, x + WIDTH + 34 + n * TRACK])));
-    x += WIDTH + 68 + Math.max(0, names.length - 1) * TRACK;
+    lanes.push(new Map(names.map((name, n) => [name, x + WIDTH + 30 + n * TRACK])));
+    x += WIDTH + 60 + Math.max(0, names.length - 1) * TRACK;
   });
 
   const top = Math.min(0, ...columns.flat().map((item) => item.y));

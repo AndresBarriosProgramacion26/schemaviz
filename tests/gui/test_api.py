@@ -232,3 +232,12 @@ def test_export(gui, shop, tmp_path) -> None:
     again = finish(gui, call(gui, "jobs/start", **body))
     assert again["status"] == "failed"
     assert "already contains" in again["error"]["message"]
+
+
+def test_a_closed_page_leaves_no_traceback(gui, capsys) -> None:
+    for error, silent in ((ConnectionAbortedError(), True), (ValueError("boom"), False)):
+        try:
+            raise error
+        except Exception:
+            gui.handle_error(None, ("127.0.0.1", 1))
+        assert (capsys.readouterr().err == "") is silent

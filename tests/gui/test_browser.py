@@ -236,6 +236,93 @@ def test_names_from_the_database_are_not_markup(page, make_db) -> None:
         assert page.locator("main img, main b").count() == 0
 
 
+def test_the_preview_follows_the_open_table(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("table", name="Preview of employees").wait_for()
+    page.get_by_role("button", name="orders", exact=True).click()
+    page.get_by_role("table", name="Preview of orders").wait_for()
+    page.get_by_role("button", name="payments", exact=True).click()
+    page.get_by_label("Generate payments").uncheck()
+    page.get_by_text("No rows are generated for payments").wait_for()
+
+
+def test_more_settings_stay_open_while_a_plan_arrives(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("table", name="Preview of employees").wait_for()
+    page.get_by_role("button", name="en_US, 2024 to 2026").click()
+    page.get_by_label("Locale").fill("de_DE")
+    page.get_by_label("Locale").press("Tab")
+    page.locator("#g-more", has_text="de_DE, 2024 to 2026").wait_for()
+    page.wait_for_timeout(500)  # the plan and the preview arrive
+    assert page.get_by_label("Batch size").is_visible()
+    page.keyboard.press("Escape")
+    assert not page.get_by_label("Batch size").is_visible()
+
+
+def test_the_border_above_the_preview_moves_and_is_remembered(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    grip = page.get_by_role("separator", name="Height of the column rules")
+    before = grip.bounding_box()
+    page.mouse.move(before["x"] + 200, before["y"] + 3)
+    page.mouse.down()
+    page.mouse.move(before["x"] + 200, before["y"] - 97, steps=4)
+    page.mouse.up()
+    dragged = grip.bounding_box()
+    assert abs(before["y"] - dragged["y"] - 100) < 10
+    grip.press("ArrowUp")
+    moved = grip.bounding_box()
+    assert moved["y"] < dragged["y"]
+    page.reload()
+    assert abs(grip.bounding_box()["y"] - moved["y"]) < 2
+
+
+def test_deleting_a_connection_asks_first(page, shop, tmp_path) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Connections", exact=True).click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    page.get_by_role("button", name="Keep").click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    page.get_by_role("button", name="Delete connection").click()
+    page.get_by_text("Saved connections appear here").wait_for()
+    assert (tmp_path / "dev.db").exists()
+
+
+def test_a_double_click_opens_the_details(page, shop) -> None:
+    """Regression: the first click drew the tables again, so no double click was reported."""
+    open_database(page)
+    page.locator('[data-name="payments"]').dblclick()
+    page.get_by_role("heading", name="payments").wait_for()
+    assert "#/schema/payments" in page.url
+
+
+def test_every_page_can_be_reached_on_a_phone(page, shop) -> None:
+    open_database(page)
+    page.set_viewport_size({"width": 375, "height": 760})
+    for name in ("Overview", "Connections", "Schema", "Diagram", "Generate", "Runs"):
+        link = page.get_by_role("link", name=name, exact=True)
+        box = link.bounding_box()
+        assert box["x"] >= 0
+        assert box["x"] + box["width"] <= 375
+        assert box["y"] > 600
+        link.click()
+        page.locator(".links [aria-current=page]", has_text=name).wait_for()
+    page.get_by_role("link", name="Diagram", exact=True).click()
+    # Text is large enough to read without zooming first.
+    assert page.locator(".node .title").first.bounding_box()["height"] > 12
+
+
+@pytest.mark.parametrize("width", [375, 768])
+def test_long_paths_stay_inside_the_form(page, shop, width: int) -> None:
+    open_database(page)
+    page.set_viewport_size({"width": width, "height": 800})
+    page.get_by_role("link", name="Connections", exact=True).click()
+    page.locator(".detail small").evaluate("e => e.textContent = 'x'.repeat(300)")
+    assert page.locator(".detail").evaluate("e => e.scrollWidth <= e.clientWidth")
+
+
 @pytest.mark.parametrize("width", [375, 768])
 def test_small_screens_do_not_scroll_sideways(page, shop, width: int) -> None:
     open_database(page)
