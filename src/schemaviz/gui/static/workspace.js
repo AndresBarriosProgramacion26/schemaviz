@@ -1,5 +1,6 @@
 import { api, dialog, failure, field, h, icon, note, number, patch, plural, size, swap, tag } from "./ui.js";
 import { app } from "./app.js";
+import { distributionView } from "./distribution.js";
 import { keyTags } from "./explorer.js";
 import { follow, reportView, verifyDialog } from "./runs.js";
 
@@ -38,6 +39,7 @@ export function workspace(root) {
   const fromFile = app.state.connection.file;
   let settings = load();
   let plan = null, problem = null, preview = null, previewError = null, previewStale = true;
+  let distribution = null, distributionError = null, distributionStale = true, measuring = false;
   let current = tables[0]?.name, tab = "preview", version = 0, timer = 0, alive = true, filter = "", forced = false;
 
   if (!tables.length) { swap(root, h("div", { class: "empty" }, h("h1", null, "Generate"), h("p", { class: "muted" }, "This schema has no tables."))); return; }
@@ -64,12 +66,14 @@ export function workspace(root) {
     prune();
     localStorage.setItem(`sv:settings:${app.state.connection.profile}`, JSON.stringify(settings));
     previewStale = true;
+    distributionStale = true;
     clearTimeout(timer);
     timer = setTimeout(update, delay);
   }
 
   async function update() {
     const mine = ++version;
+    measuring = false; // what is still being measured belongs to the settings from before
     try {
       const result = await api("plan", { settings });
       if (mine !== version || !alive) return;
@@ -81,7 +85,7 @@ export function workspace(root) {
     // Show a problem, and return to the preview once it is solved.
     if (problem || !plan.ok) { if (tab === "preview") { tab = "plan"; forced = true; } } else if (forced) { tab = "preview"; forced = false; }
     drawTables(); drawColumns(); drawOutput(); drawBar();
-    if (!problem && plan.ok && plan.total_rows <= AUTO_PREVIEW) await loadPreview();
+    if (!problem && plan.ok && plan.total_rows <= AUTO_PREVIEW) await Promise.all([loadPreview(), tab === "distribution" && loadDistribution()]);
   }
   async function loadPreview() {
     const mine = version;
@@ -93,6 +97,21 @@ export function workspace(root) {
       if (mine !== version || !alive) return;
       previewError = error;
     }
+    drawOutput();
+  }
+
+  /** The server generates all rows for this, so it happens only while its tab is open. */
+  async function loadDistribution() {
+    const mine = version;
+    measuring = true;
+    try {
+      const result = await api("distribution", { settings });
+      if (mine !== version || !alive) return;
+      distribution = result.tables; distributionError = null; distributionStale = false;
+    } catch (error) {
+      if (mine !== version || !alive) return;
+      distributionError = error;
+    } finally { if (mine === version) measuring = false; }
     drawOutput();
   }
 
@@ -236,11 +255,18 @@ export function workspace(root) {
     const issues = plan?.issues ?? [];
     const serious = problem ? 1 : issues.filter((i) => i.severity !== "info").length;
     const tabButton = (key, text) => h("button", { type: "button", role: "tab", id: `tab-${key}`, "aria-selected": String(tab === key),
-      onclick: () => { tab = key; forced = false; drawOutput(); } }, text);
+      onclick: () => {
+        tab = key; forced = false;
+        if (key === "distribution" && distributionStale && !measuring && !problem && plan?.ok && plan.total_rows <= AUTO_PREVIEW) loadDistribution();
+        panel.scrollTo(0, 0);
+        drawOutput();
+      } }, text);
     patch(tabs, h("div", { role: "tablist", "aria-label": "Result" }, tabButton("preview", "Preview"),
+      tabButton("distribution", "Distribution"),
       tabButton("plan", serious ? `Plan (${plural(serious, "message")})` : "Plan")),
     h("span", { class: "muted total" }, plan && !problem ? `${tab === "preview" && preview?.[current]?.rows.length === LIMIT ? `First ${LIMIT} rows shown. ` : ""}${plural(plan.total_rows, "row")} in total, about ${size(plan.estimated_bytes)}` : ""));
-    patch(panel, tab === "plan" ? planView(issues) : previewView());
+    const views = { plan: () => planView(issues), preview: previewView, distribution: spreadView };
+    patch(panel, views[tab]());
   }
   function planView(issues) {
     if (problem) return h("div", { class: "issues" }, failure(problem));
@@ -253,6 +279,18 @@ export function workspace(root) {
           i.suggestion && h("div", { class: "muted" }, i.suggestion))))),
       !issues.length && h("p", { class: "muted" }, "Every constraint was understood."));
   }
+  function spreadView() {
+    if (problem || !plan?.ok) return h("p", { class: "issues muted" }, "The plan has a problem. Solve it first; see Plan.");
+    if (distributionError) return h("div", { class: "issues" }, failure(distributionError));
+    if (distributionStale && plan.total_rows > AUTO_PREVIEW && !measuring) {
+      return h("div", { class: "empty" }, h("p", { class: "muted" }, `This generates all ${number(plan.total_rows)} rows, which can take a moment. Nothing is written.`),
+        h("button", { class: "btn", type: "button", onclick: () => { loadDistribution(); drawOutput(); } }, "Show the distribution"));
+    }
+    if (!distribution || (distributionStale && measuring && !distribution[current])) return h("p", { class: "issues muted", role: "status" }, "Generating…");
+    if (!distribution[current]) return h("p", { class: "issues muted" }, notGenerated());
+    return distributionView(distribution[current]);
+  }
+  const notGenerated = () => (settings.tables[current]?.use_existing ? `${current} keeps its existing rows.` : `No rows are generated for ${current}. Select its checkbox to include it.`);
   function previewView() {
     if (previewError) return h("div", { class: "issues" }, failure(previewError));
     if (previewStale && plan?.total_rows > AUTO_PREVIEW) {
@@ -262,7 +300,7 @@ export function workspace(root) {
     if (!preview) return h("p", { class: "issues muted" }, "Generating…");
     // The preview always follows the table that is open above it.
     const name = current, data = preview[name];
-    if (!data) return h("p", { class: "issues muted" }, settings.tables[name]?.use_existing ? `${name} keeps its existing rows.` : `No rows are generated for ${name}. Select its checkbox to include it.`);
+    if (!data) return h("p", { class: "issues muted" }, notGenerated());
     return [data.rows.length ? h("table", { class: "data dense", "aria-label": `Preview of ${name}` },
         h("thead", null, h("tr", null, data.columns.map((c) => h("th", { scope: "col" }, c)))),
         h("tbody", null, data.rows.map((r) => h("tr", null, r.map((v) => (v === null ? h("td", { class: "null" }, "NULL")
@@ -298,7 +336,7 @@ export function workspace(root) {
 
   function exportFiles() {
     const view = dialog("Export files");
-    const choice = { format: "json", folder: "schemaviz-data", overwrite: false };
+    const choice = { format: "json", folder: "schemaviz-data", overwrite: false, distribution: true };
     const message = h("div");
     const start = h("button", { class: "btn primary", type: "button", async onclick() {
       start.disabled = true;
@@ -312,6 +350,7 @@ export function workspace(root) {
         h("label", { class: "check" }, h("input", { type: "radio", name: "format", checked: key === choice.format, onchange: () => { choice.format = key; } }), text))),
       field("Folder", h("input", { class: "mono", value: choice.folder, oninput: (e) => { choice.folder = e.target.value; } }), { help: `A full path, or relative to ${app.state.folder}` }),
       h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { choice.overwrite = e.target.checked; } }), "Replace files from an earlier export"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { choice.distribution = e.target.checked; } }), "Add how the values are distributed to the report and the manifest"),
       warnings(), message, h("div", { class: "actions" }, start));
   }
 

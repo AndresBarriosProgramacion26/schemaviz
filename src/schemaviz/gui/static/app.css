@@ -277,13 +277,39 @@ select.auto { width: auto; }
 .params input, .cols select, .cols td input { min-height: 28px; }
 .cols input.pct { width: 62px; text-align: right; }
 .tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid var(--line); align-items: center; overflow-x: auto; flex: none; }
-.total { margin-left: auto; padding-bottom: 3px; }
+.tabs [role="tablist"] { display: flex; flex: none; }
+.total { margin-left: auto; padding: 0 0 3px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 5px 10px 7px; cursor: pointer; color: var(--muted); white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 .panel { overflow: auto; flex: 1; min-height: 0; }
 .issues { padding: 10px 14px; display: grid; gap: 8px; }
 .issues li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; }
 .issues .tag { justify-self: start; align-self: start; margin-top: 2px; }
+
+/* distribution of values */
+.distribution { padding: 12px 14px 20px; display: grid; gap: 12px; }
+.distribution > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 12px; align-items: start; }
+.dist { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.dist h3 { color: var(--ink); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.dist h3 small { color: var(--muted); font: 11.5px var(--sans); }
+.dist h4 { margin: 6px 0 0; font-size: 12px; font-weight: 600; }
+.dist p { font-size: 12.5px; }
+.histogram { display: flex; gap: 2px; height: 76px; border-bottom: 1px solid var(--line-strong); }
+.histogram .slot { flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.histogram .mark { width: 100%; max-width: 24px; height: var(--size); min-height: 2px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.histogram .slot:hover { background: var(--sunken); }
+.axis { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dist .readout { min-height: 19px; }
+.frequencies { display: grid; gap: 3px; }
+.frequencies li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 42px; gap: 8px; align-items: center; font-size: 12.5px; }
+.frequencies .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.frequencies .track { display: block; }
+.frequencies .mark { display: block; width: var(--size); min-width: 2px; height: 12px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.dist th { position: static; font-weight: 400; white-space: normal; }
+.dist .data.dense td { white-space: normal; overflow-wrap: anywhere; }
+summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+details[open] > summary { margin-bottom: 4px; }
+.fold > summary { padding: 6px 12px; color: var(--ink); }
 
 /* dialogs and progress */
 dialog { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 0; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); box-shadow: var(--shadow); }

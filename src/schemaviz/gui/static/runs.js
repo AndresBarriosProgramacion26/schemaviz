@@ -1,5 +1,6 @@
 import { api, dialog, failure, h, note, number, plural, swap, tag } from "./ui.js";
 import { drawShell, refresh } from "./app.js";
+import { distributionReport } from "./distribution.js";
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -20,7 +21,8 @@ export function reportView(report) {
         const bad = mine.filter((c) => c.status === "fail").length;
         return h("tr", null, h("td", { class: "mono" }, name), h("td", { class: "num" }, number(report.row_counts[name])),
           h("td", null, bad ? tag(`${bad} failed`, "bad") : tag(`${mine.filter((c) => c.status === "pass").length} passed`, "ok")));
-      })))));
+      })))),
+    distributionReport(report.distribution));
 }
 
 /** Follow a job inside a dialog. Closing the dialog leaves the job running. */

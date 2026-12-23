@@ -274,6 +274,90 @@ def test_the_preview_follows_the_open_table(page, shop) -> None:
     page.get_by_text("No rows are generated for payments").wait_for()
 
 
+def test_the_distribution_follows_the_table_and_the_rules(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("button", name="users", exact=True).click()
+    page.get_by_role("tab", name="Distribution").click()
+    status = page.locator(".dist", has=page.get_by_role("heading", name="status"))
+    status.get_by_text("no NULL · 2 different").wait_for()
+
+    # A new rule shows its effect without leaving the tab.
+    page.get_by_label("Generator for status").select_option("constant")
+    page.get_by_role("tab", name="Plan (1 message)").wait_for()
+    page.get_by_label("value *").fill("inactive")
+    page.get_by_label("value *").press("Tab")
+    page.get_by_role("tab", name="Distribution").click()
+    status.get_by_text("no NULL · 1 different").wait_for()
+    assert status.locator(".num").first.inner_text() == "100%"
+
+    page.get_by_role("button", name="products", exact=True).click()
+    price = page.locator(".dist", has=page.get_by_role("heading", name="price"))
+    bars = price.locator(".mark")
+    # Longer bars for higher counts: the first range of a price is the most common one.
+    heights = [bar.bounding_box()["height"] for bar in bars.all()]
+    assert heights[0] == max(heights)
+    assert heights[0] > 3 * heights[-1]
+    before = price.locator(".readout").inner_text()
+    bars.last.hover()
+    assert price.locator(".readout").inner_text() != before
+    price.get_by_text("All numbers").click()
+    assert price.get_by_role("rowheader", name="Standard deviation").is_visible()
+
+
+def test_a_change_while_the_distribution_is_calculated(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("table", name="Preview of employees").wait_for()
+    page.evaluate(
+        "() => { const real = fetch; window.fetch = async (...a) => "
+        "{ await new Promise((r) => setTimeout(r, 400)); return real(...a); }; }"
+    )
+    page.get_by_role("tab", name="Distribution").click()
+    page.get_by_role("tab", name="Preview").click()
+    page.get_by_label("Rows for employees").fill("30")
+    page.get_by_label("Rows for employees").press("Tab")
+    page.get_by_text("730 rows in total").wait_for()
+    page.get_by_role("tab", name="Distribution").click()
+    page.get_by_text("no NULL · 30 different").first.wait_for()
+
+
+def test_the_chart_shows_what_the_server_calculated(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("button", name="users", exact=True).click()
+    with page.expect_response("**/api/distribution") as answer:
+        page.get_by_role("tab", name="Distribution").click()
+    age = answer.value.json()["tables"]["users"]["columns"]["age"]
+    card = page.locator(".dist", has=page.get_by_role("heading", name="age"))
+    card.locator(".slot").first.wait_for()
+    assert card.locator(".slot").count() == len(age["histogram"])
+    card.get_by_text("All numbers").click()
+    rows = {
+        r.locator("th").inner_text(): r.locator("td").inner_text() for r in card.locator("tr").all()
+    }
+    assert rows["NULL"] == str(age["nulls"])
+    assert (rows["Smallest"], rows["Largest"]) == (str(age["min"]), str(age["max"]))
+    first = age["histogram"][0]
+    label = (
+        f"{first['from']} – {first['to']}"
+        if first["to"] - first["from"] > 1
+        else str(first["from"])
+    )
+    assert rows[label].startswith(f"{first['count']} (")
+
+
+def test_the_report_of_an_export_has_the_distribution(page, shop) -> None:
+    open_database(page)
+    page.get_by_role("link", name="Generate data").click()
+    page.get_by_role("button", name="Export files").click()
+    page.get_by_role("button", name="Export 800 rows").click()
+    page.get_by_text("Wrote 800 rows").wait_for()
+    dialog = page.get_by_role("dialog")
+    dialog.locator(".fold summary", has_text="products").click()
+    dialog.get_by_role("heading", name="price").wait_for()
+
+
 def test_more_settings_stay_open_while_a_plan_arrives(page, shop) -> None:
     open_database(page)
     page.get_by_role("link", name="Generate data").click()
