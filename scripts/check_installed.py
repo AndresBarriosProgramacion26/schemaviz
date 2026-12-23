@@ -131,6 +131,18 @@ def main(expected: str) -> None:
         assert rows(copy, "orders") == 100
         print("ok  CSV, JSON and SQL files")
 
+        # A script instead of a database, and what the generated values look like.
+        (folder / "schema.sql").write_text(script, encoding="utf-8")
+        source = ("--schema-file", "schema.sql", "--dialect", "sqlite")
+        run("generate", *source, "--out", "offline", "--distribution", database=database)
+        for name in ("users.json", "order_items.json"):
+            assert (folder / "offline" / name).read_bytes() == (folder / "json" / name).read_bytes()
+        manifest = json.loads((folder / "offline" / "manifest.json").read_text(encoding="utf-8"))
+        shown = json.loads(run("distribution", *source, "--json", database=database))
+        assert manifest["distribution"] == shown
+        assert shown["tables"]["users"]["columns"]["status"]["observations"] == 100
+        print("ok  schema file and distribution")
+
         run("apply", "--confirm", "shop_dev.db", database=database)
         run("verify", "--expect", "users=100", database=database)
         assert rows(database, "order_items") == 100
@@ -141,6 +153,9 @@ def main(expected: str) -> None:
             page = fetch(f"{address}/").decode()
             for asset in re.findall(r'(?:src|href)="/?([\w.-]+\.(?:js|css|svg))"', page):
                 assert fetch(f"{address}/{asset}")
+            static = resources.files("schemaviz") / "gui" / "static"
+            for item in static.iterdir():  # modules that the page loads later
+                assert fetch(f"{address}/{item.name}") == item.read_bytes()
             schema = json.loads(fetch(f"{address}/api/example", token))
             assert "order_items" in json.dumps(schema)
         print("ok  graphical interface")
