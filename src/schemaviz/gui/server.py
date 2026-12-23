@@ -63,6 +63,7 @@ class GuiServer(ThreadingHTTPServer):
             "generators": s.generators,
             "plan": s.plan,
             "preview": s.preview,
+            "distribution": s.distribution,
             "config/export": s.export_config,
             "config/import": s.import_config,
             "jobs/start": s.start_job,

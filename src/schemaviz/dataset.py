@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .apply import ApplyResult
+from .core.distribution import DEFAULT_TOP, Distribution
 from .core.engine import Batch, Row
 from .core.planner import Plan
 from .core.validate import Report
@@ -62,6 +63,10 @@ class Dataset:
         """The first rows of each table."""
         return self._source.preview(rows)
 
+    def distribution(self, *, top: int = DEFAULT_TOP) -> Distribution:
+        """How the values of each column are distributed."""
+        return self._source.distribution(top=top)
+
     def to_dict(self) -> dict[str, list[dict[str, Any]]]:
         """All rows in memory. Meant for small datasets, such as test fixtures."""
         result: dict[str, list[dict[str, Any]]] = {name: [] for name in self.row_counts}
@@ -76,9 +81,16 @@ class Dataset:
         *,
         overwrite: bool = False,
         progress: Callable[[str, int], None] | None = None,
+        distribution: bool = False,
     ) -> Report:
         """Validate the dataset and write it as ``json``, ``csv`` or ``sql``."""
-        return self._source._write(directory, format=format, overwrite=overwrite, progress=progress)
+        return self._source._write(
+            directory,
+            format=format,
+            overwrite=overwrite,
+            progress=progress,
+            distribution=distribution,
+        )
 
     def apply(
         self, *, confirm: str | None, progress: Callable[[str, int], None] | None = None

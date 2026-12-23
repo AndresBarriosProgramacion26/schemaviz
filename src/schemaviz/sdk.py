@@ -12,6 +12,7 @@ from typing import Any, overload
 from .adapters import Adapter, SchemaFileAdapter, Target, open_adapter
 from .apply import ApplyResult, apply_plan
 from .config import Config, load_config, parse_config, resolve_url
+from .core.distribution import DEFAULT_TOP, MAX_TOP, Collector, Distribution
 from .core.engine import Batch, Engine, Row
 from .core.generators import Registry
 from .core.generators import registry as default_registry
@@ -199,6 +200,26 @@ class SchemaViz:
                 result[batch.table].extend(batch.rows[:missing])
         return result
 
+    def _collector(self, top: int) -> Collector:
+        if not 1 <= top <= MAX_TOP:
+            raise ConfigError(f"The number of frequent values must be between 1 and {MAX_TOP}.")
+        tables = [n for n, t in self.plan().tables.items() if not t.use_existing]
+        return Collector(self.schema, tables, top=top)
+
+    def distribution(
+        self, *, top: int = DEFAULT_TOP, progress: Progress | None = None
+    ) -> Distribution:
+        """How the values of each column are distributed. Generates all rows, writes none.
+
+        ``top`` limits how many frequent values are listed for one column.
+        """
+        collector = self._collector(top)
+        for batch in self.batches():
+            collector.consume(batch)
+            if progress:
+                progress(batch.table, len(batch.rows))
+        return collector.finish()
+
     # -- writing files -------------------------------------------------------
     @overload
     def generate(
@@ -218,6 +239,7 @@ class SchemaViz:
         format: str = "json",
         overwrite: bool = False,
         progress: Progress | None = None,
+        distribution: bool = False,
         tables: Mapping[str, int] | Iterable[str] | None = None,
         seed: int | None = None,
         locale: str | None = None,
@@ -230,13 +252,15 @@ class SchemaViz:
         format: str = "json",
         overwrite: bool = False,
         progress: Progress | None = None,
+        distribution: bool = False,
         tables: Mapping[str, int] | Iterable[str] | None = None,
         seed: int | None = None,
         locale: str | None = None,
     ) -> Dataset | Report:
         """Describe a dataset, or write it right away when ``out`` is given.
 
-        The database is not changed.
+        The database is not changed. ``distribution`` adds how the values of each column are
+        distributed to the report and to the manifest.
         """
         variant = self
         if tables is not None or seed is not None or locale is not None:
@@ -244,20 +268,35 @@ class SchemaViz:
         if out is None:
             variant.plan().raise_for_errors()
             return Dataset(variant)
-        return variant._write(out, format=format, overwrite=overwrite, progress=progress)
+        return variant._write(
+            out,
+            format=format,
+            overwrite=overwrite,
+            progress=progress,
+            distribution=distribution,
+        )
 
     def _write(
-        self, out: str | Path, *, format: str, overwrite: bool, progress: Progress | None
+        self,
+        out: str | Path,
+        *,
+        format: str,
+        overwrite: bool,
+        progress: Progress | None,
+        distribution: bool = False,
     ) -> Report:
         plan = self.plan()
         plan.raise_for_errors()
         existing = self._existing()
         counts = {n: t.count for n, t in plan.tables.items() if not t.use_existing}
         validator = DatasetValidator(self.schema, counts, existing)
+        collector = self._collector(DEFAULT_TOP) if distribution else None
         with Exporter(Path(out), plan, format, overwrite=overwrite) as exporter:
             for batch in Engine(plan, existing=existing).batches():
                 validator.consume(batch)
                 exporter.write(batch)
+                if collector:
+                    collector.consume(batch)
                 if progress:
                     progress(batch.table, len(batch.rows))
             report = validator.finish()
@@ -268,6 +307,8 @@ class SchemaViz:
                     f"({worst.violations} violations, for example {worst.example}).",
                     suggestion="A custom rule may break a constraint. If not, please report a bug.",
                 )
+            if collector:
+                report.distribution = collector.finish()
             exporter.finish(report)
         return report
 

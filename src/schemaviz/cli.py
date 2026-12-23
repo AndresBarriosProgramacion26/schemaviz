@@ -18,11 +18,13 @@ from rich.table import Table as RichTable
 
 from . import __version__
 from .config import DEFAULT_CONFIG_NAME, Config, load_config, parse_config
+from .core.distribution import DEFAULT_TOP, MAX_TOP
 from .core.generators import registry
 from .core.graph import to_mermaid
 from .core.planner import Plan
 from .core.validate import Report
 from .ddl import DIALECTS
+from .distribution_text import details, print_overview, safe
 from .errors import ConfigError, SchemaVizError
 from .export import FORMATS, dataset_metadata, plain
 from .safety import require_writable
@@ -481,6 +483,81 @@ def preview(
 
 
 @app.command()
+def distribution(
+    url: UrlOption = None,
+    url_env: UrlEnvOption = None,
+    schema_file: SchemaFileOption = None,
+    dialect: DialectOption = None,
+    config: ConfigOption = None,
+    schema: SchemaOption = None,
+    profile: ProfileOption = None,
+    seed: SeedOption = None,
+    rows: RowsOption = None,
+    table: TableOption = None,
+    plugin: PluginOption = None,
+    column: Annotated[
+        list[str] | None,
+        typer.Option("--column", help="Every detail of this column, as TABLE.COLUMN. Repeatable."),
+    ] = None,
+    top: Annotated[
+        int, typer.Option("--top", min=1, max=MAX_TOP, help="Frequent values listed per column.")
+    ] = DEFAULT_TOP,
+    as_json: JsonOption = False,
+) -> None:
+    """Show how the generated values are distributed, without writing anything."""
+    options: dict[str, Any] = {
+        "profile": profile,
+        "seed": seed,
+        "rows": rows,
+        "tables": table,
+        "plugins": plugin,
+        "schema_file": schema_file,
+        "dialect": dialect,
+    }
+    with _open(url, url_env, config, schema, **options) as viz:
+        plan = viz.plan()
+        plan.raise_for_errors()
+        wanted = []
+        for item in column or []:
+            name, _, field = item.rpartition(".")
+            known = plan.tables.get(name)
+            if known is None or known.use_existing or not known.table.has_column(field):
+                raise ConfigError(
+                    f"'{item}' is not a column of this dataset.",
+                    suggestion="Use TABLE.COLUMN, for example --column orders.status",
+                )
+            wanted.append((name, field))
+        with _progress() as bar:
+            found = viz.distribution(top=top, progress=_tracked(plan, bar))
+    if as_json:
+        data = found.as_dict()
+        if wanted:
+            data["tables"] = {
+                name: {
+                    **values,
+                    "columns": {c: d for c, d in values["columns"].items() if (name, c) in wanted},
+                }
+                for name, values in data["tables"].items()
+                if name in {n for n, _ in wanted}
+            }
+        typer.echo(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+    if not wanted:
+        print_overview(out, found)
+        out.print("Nothing was written. Add --column TABLE.COLUMN for every detail of a column.")
+        return
+    for name, field in wanted:
+        columns = found.tables[name].columns
+        title = safe(f"{name}.{field}")
+        if field in columns:
+            out.print(details(title, columns[field]))
+        elif columns:
+            out.print(f"[bold]{title}[/bold] is filled by the database.")
+        else:
+            out.print(f"[bold]{title}[/bold] has no rows.")
+
+
+@app.command()
 def generate(
     url: UrlOption = None,
     url_env: UrlEnvOption = None,
@@ -500,6 +577,12 @@ def generate(
         "schemaviz-data"
     ),
     overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace earlier output.")] = False,
+    distribution: Annotated[
+        bool,
+        typer.Option(
+            "--distribution", help="Show how values are distributed, and add it to the manifest."
+        ),
+    ] = False,
 ) -> None:
     """Write a validated dataset to files. The database is not changed."""
     options: dict[str, Any] = {
@@ -514,8 +597,14 @@ def generate(
     with _open(url, url_env, config, schema, **options) as viz:
         with _progress() as bar:
             report = viz.generate(
-                out_dir, format=format_, overwrite=overwrite, progress=_tracked(viz.plan(), bar)
+                out_dir,
+                format=format_,
+                overwrite=overwrite,
+                progress=_tracked(viz.plan(), bar),
+                distribution=distribution,
             )
+        if report.distribution:
+            print_overview(out, report.distribution)
         _show_report(report)
         out.print(
             f"[green]Wrote[/green] {sum(report.counts.values()):,} rows to {escape(str(out_dir))}"
