@@ -9,12 +9,14 @@ transactional bulk insert, verification.
 
 A more readable interface, also on phones, and `schemaviz generators --json`.
 
-## Next: 0.3
+## Done: 0.3.0
 
-- ~~Schema files as input, for projects without a running database~~ (done, unreleased)
-- ~~Arrays and intervals~~ (done, unreleased)
+Schema files as input, without a running database. PostgreSQL arrays and intervals. The distribution of
+generated values in the terminal, the interface and the manifest.
+
+## Next: 0.4
+
 - Faster inserts on SQL Server, where the driver is the limit
-- ~~Value distributions in the validation report~~ (done, unreleased)
 - Several schemas in one run
 
 ## Later

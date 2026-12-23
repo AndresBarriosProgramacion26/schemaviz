@@ -6,6 +6,11 @@ seed produces; such changes are always listed here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+The same settings and seed still produce the same data as in 0.2.0, except in PostgreSQL columns with a
+domain, an array or an interval, as described below.
+
 ### Added
 
 - Schema files: `inspect`, `init`, `plan`, `preview` and `generate` can read an SQL script with
