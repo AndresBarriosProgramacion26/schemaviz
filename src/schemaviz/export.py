@@ -21,6 +21,7 @@ from typing import IO, Any
 
 import sqlalchemy as sa
 
+from .core.checks import duration
 from .core.engine import Batch, Row
 from .core.model import DatabaseSchema, Kind
 from .core.planner import Plan
@@ -46,17 +47,6 @@ def plain(value: Any) -> Any:
     if isinstance(value, list):
         return [plain(item) for item in value]
     return value
-
-
-def duration(value: timedelta) -> str:
-    """ISO 8601, such as P1DT2H30M, which databases and most languages can read."""
-    minutes, seconds = divmod(value.seconds, 60)
-    hours, minutes = divmod(minutes, 60)
-    fraction = f".{value.microseconds:06d}".rstrip("0") if value.microseconds else ""
-    parts = ((hours, "H"), (minutes, "M"), (f"{seconds}{fraction}", "S"))
-    clock = "".join(f"{n}{unit}" for n, unit in parts if n not in {0, "0"})
-    text = (f"{value.days}D" if value.days else "") + (f"T{clock}" if clock else "")
-    return f"P{text or 'T0S'}"
 
 
 def array_text(value: list[Any]) -> str:
@@ -219,6 +209,8 @@ class Exporter:
             digest = hashlib.sha256((self.directory / f"{name}.partial").read_bytes()).hexdigest()
             manifest["files"][name] = {"sha256": digest}
         manifest["validation"] = report.as_dict()
+        if report.distribution:
+            manifest["distribution"] = report.distribution.as_dict()
         with self._open(MANIFEST) as handle:
             handle.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
         for name in self._files:

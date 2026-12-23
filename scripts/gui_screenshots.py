@@ -57,6 +57,10 @@ def shoot(page: Page) -> None:
     page.get_by_label("weights").press("Tab")
     page.get_by_role("table", name="Preview of users").wait_for()
     save("generate")
+    page.get_by_role("tab", name="Distribution").click()
+    page.locator(".dist").first.wait_for()
+    save("distribution")
+    page.get_by_role("tab", name="Preview").click()
     page.get_by_role("button", name="Use dark theme").click()
     save("generate-dark")
 

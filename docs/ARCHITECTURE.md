@@ -26,6 +26,7 @@ rows, and can be tested with schemas written by hand.
 | `core/generators.py`, `core/pools.py` | Registry, built-in generators, people and places |
 | `core/planner.py` | The plan: roles of columns, counts, problems and suggestions |
 | `core/engine.py` | Rows from a plan |
+| `core/distribution.py` | Statistics about the generated values, collected in the same pass. Terminal, interface and manifest only show them |
 | `core/validate.py` | Second opinion on the rows, computed from the schema alone |
 | `ddl.py` | Reads CREATE TABLE scripts without running them |
 | `adapters/` | Inspection, read-only connections and engine differences |

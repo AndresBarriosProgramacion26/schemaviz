@@ -14,6 +14,9 @@ seed produces; such changes are always listed here.
 - PostgreSQL arrays and intervals get values, with the new generators `array` and `duration`. Before, such
   columns stayed NULL, or stopped the plan when they were mandatory. CHECK constraints on intervals are
   understood. JSON and CSV files hold durations as ISO 8601, such as `PT1H30M`.
+- `schemaviz distribution` shows how the generated values of each column are spread: NULL, extremes, mean,
+  median, percentiles, histograms and frequent values, also for arrays and intervals. The interface has it as
+  charts, Python as `distribution()`. `generate --distribution` adds it to the manifest under a new key.
 
 ### Changed
 

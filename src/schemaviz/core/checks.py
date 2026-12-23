@@ -341,6 +341,17 @@ def parse_interval(value: Any) -> timedelta:
     return timedelta(seconds=total)
 
 
+def duration(value: timedelta) -> str:
+    """ISO 8601, such as P1DT2H30M, which databases and most languages can read."""
+    minutes, seconds = divmod(value.seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    fraction = f".{value.microseconds:06d}".rstrip("0") if value.microseconds else ""
+    parts = ((hours, "H"), (minutes, "M"), (f"{seconds}{fraction}", "S"))
+    clock = "".join(f"{n}{unit}" for n, unit in parts if n not in {0, "0"})
+    text = (f"{value.days}D" if value.days else "") + (f"T{clock}" if clock else "")
+    return f"P{text or 'T0S'}"
+
+
 def _align(left: Any, right: Any) -> tuple[Any, Any]:
     """Bring two values to comparable types, or raise ``TypeError``."""
     if isinstance(left, timedelta) != isinstance(right, timedelta):

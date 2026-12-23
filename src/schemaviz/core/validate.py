@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .checks import Node, UnsupportedCheck, evaluate, parse_check
+from .distribution import Distribution
 from .engine import Batch, Row
 from .model import DatabaseSchema, ForeignKey, Kind
 
@@ -33,6 +34,8 @@ class CheckResult:
 class Report:
     results: list[CheckResult] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
+    #: How the generated values are distributed, when that was asked for.
+    distribution: Distribution | None = None
 
     @property
     def ok(self) -> bool:

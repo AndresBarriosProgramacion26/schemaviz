@@ -58,5 +58,6 @@ with SchemaViz.from_env("DATABASE_URL") as app:
 
 - Work from an SQL script, without a database: [schema files](schema-files.md)
 - Change how a column is filled: [configuration](configuration.md)
+- See how the values are spread: [distribution](distribution.md)
 - Use it in a pipeline: [CI/CD](ci.md)
 - Understand what protects your data: [safety](safety.md)

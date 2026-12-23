@@ -58,3 +58,14 @@ in it. The risk of our own parser is a wrong reading, so the tests compare it wi
 
 **18. The dialect of a schema file is never guessed.** `TIMESTAMP`, `BIT` and `TINYINT(1)` mean different
 things in different databases, and a wrong choice gives data that does not load.
+
+**19. One module calculates the distribution of values.** The terminal, the interface and the manifest show its
+result and add nothing. A statistics library would be a large dependency for a few well-known formulas, and
+would need whole columns in memory.
+
+**20. The distribution is optional outside the interface.** Existing manifests stay as they are, and an export
+that nobody inspects does not get slower. The word is "distribution" because `--profile` selects a profile
+of the configuration.
+
+**21. Large columns are sampled, not summarized by a sketch.** One value of each block of rows is kept, with
+whole random numbers only. That is easy to check, repeats on every platform, and its error is known.

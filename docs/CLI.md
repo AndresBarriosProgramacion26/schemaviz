@@ -89,6 +89,27 @@ Show sample rows without writing anything.
 | `--limit`, `-n` | Rows shown per table. |
 | `--json` | Machine-readable output. |
 
+## `schemaviz distribution`
+
+Show how the generated values are distributed, without writing anything.
+
+| Option | Meaning |
+| --- | --- |
+| `--url` | Database URL. Prefer --url-env when it has a password. |
+| `--url-env` | Environment variable that holds the URL. |
+| `--schema-file` | SQL script with CREATE TABLE, instead of a database. |
+| `--dialect` | Database the script is for: sqlite, postgresql, mysql, mariadb, mssql. |
+| `--config`, `-c` | Configuration file [schemaviz.yaml]. |
+| `--schema` | Database schema to use. |
+| `--profile` | Profile from the configuration. |
+| `--seed` | Seed for reproducible data. |
+| `--rows` | Rows for tables without their own count. |
+| `--table`, `-t` | Only this table, as NAME or NAME=COUNT. Repeatable. |
+| `--plugin` | Python module that registers custom generators. It is executed. |
+| `--column` | Every detail of this column, as TABLE.COLUMN. Repeatable. |
+| `--top` | Frequent values listed per column. |
+| `--json` | Machine-readable output. |
+
 ## `schemaviz generate`
 
 Write a validated dataset to files. The database is not changed.
@@ -109,6 +130,7 @@ Write a validated dataset to files. The database is not changed.
 | `--format`, `-f` | One of json, csv, sql. |
 | `--out`, `-o` | Output directory. |
 | `--overwrite` | Replace earlier output. |
+| `--distribution` | Show how values are distributed, and add it to the manifest. |
 
 ## `schemaviz apply`
 

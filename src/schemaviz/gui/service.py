@@ -177,6 +177,8 @@ def describe_report(report: Report) -> Body:
     data = report.as_dict()
     for check, result in zip(data["checks"], report.results, strict=True):
         check["example"] = result.example
+    if report.distribution:
+        data["distribution"] = report.distribution.as_dict()
     return data
 
 
@@ -425,6 +427,10 @@ class Service:
             }
         }
 
+    def distribution(self, body: Body) -> Body:
+        """How the generated values are distributed. Nothing is written."""
+        return self._variant(body).distribution().as_dict()
+
     def export_config(self, body: Body) -> Body:
         config = parse_config(body.get("settings") or {}, source="The settings")
         data = config.model_dump(mode="json", by_alias=True, exclude_defaults=True)
@@ -509,6 +515,7 @@ class Service:
                 format=format_,
                 overwrite=bool(body.get("overwrite")),
                 progress=self._progress(job),
+                distribution=bool(body.get("distribution")),
             )
             return {
                 "rows": sum(report.counts.values()),
